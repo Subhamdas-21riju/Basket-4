@@ -1,0 +1,596 @@
+package com.example.ui
+
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalOverscrollConfiguration
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.domain.LedgerMath
+import com.example.ui.components.AmbientMintBackdrop
+import com.example.ui.components.FloatingAddPurchasePill
+import com.example.ui.components.FloatingGlassBottomNav
+import com.example.ui.components.OneUiIconButton
+import com.example.ui.components.OneUiStickyTopBar
+import com.example.ui.components.OneUiToastPill
+import com.example.ui.components.backdropBlurSource
+import com.example.ui.components.oneUiElasticOverscroll
+import com.example.ui.components.rememberBackdropBlurState
+import com.example.ui.components.rememberOneUiElasticOverscrollState
+import com.example.ui.screens.AllPriceChangesScreen
+import com.example.ui.screens.AnalysisTabScreen
+import com.example.ui.screens.BudgetsScreen
+import com.example.ui.screens.CategoriesScreen
+import com.example.ui.screens.CategoryDetailScreen
+import com.example.ui.screens.HomeTabScreen
+import com.example.ui.screens.MenuTabScreen
+import com.example.ui.screens.MonthDetailScreen
+import com.example.ui.screens.MonthsTabScreen
+import com.example.ui.screens.NotesScreen
+import com.example.ui.screens.PaymentRecordsScreen
+import com.example.ui.screens.PriceWatchScreen
+import com.example.ui.screens.ProductDetailScreen
+import com.example.ui.screens.ProductsScreen
+import com.example.ui.screens.RemindersScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.ShoppingPlanScreen
+import com.example.ui.screens.StoreDetailScreen
+import com.example.ui.screens.StorePaymentsDetailScreen
+import com.example.ui.screens.StoresScreen
+import com.example.ui.screens.UnitsScreen
+import com.example.ui.sheets.BasketSheetHost
+import com.example.viewmodel.BasketSheet
+import com.example.viewmodel.BasketSubScreen
+import com.example.viewmodel.BasketTab
+import com.example.viewmodel.BasketViewModel
+
+private data class PendingExport(
+    val content: String,
+    val label: String
+)
+
+private data class RouteTransitionKey(
+    val route: Any,
+    val tabIndex: Int,
+    val depth: Int
+)
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun BasketAppShell(viewModel: BasketViewModel) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    var pendingExport by remember { mutableStateOf<PendingExport?>(null) }
+
+    val jsonExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        val exp = pendingExport
+        if (uri != null && exp != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(exp.content.toByteArray(Charsets.UTF_8))
+                }
+                viewModel.showToast("Exported ${exp.label}")
+            }.onFailure {
+                viewModel.showToast("Export failed")
+            }
+        }
+        pendingExport = null
+    }
+
+    val csvExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri: Uri? ->
+        val exp = pendingExport
+        if (uri != null && exp != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(exp.content.toByteArray(Charsets.UTF_8))
+                }
+                viewModel.showToast("Exported ${exp.label}")
+            }.onFailure {
+                viewModel.showToast("Export failed")
+            }
+        }
+        pendingExport = null
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                var fileName: String? = null
+                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0 && cursor.moveToFirst()) {
+                        fileName = cursor.getString(idx)
+                    }
+                }
+                val text = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                viewModel.importFileContent(fileName, text)
+            }.onFailure {
+                viewModel.showToast("Could not read file")
+            }
+        }
+    }
+
+    val triggerJsonExport = {
+        val name = "basket-backup-${LedgerMath.todayIso()}.json"
+        pendingExport = PendingExport(viewModel.buildJsonBackup(), name)
+        jsonExportLauncher.launch(name)
+    }
+
+    val triggerAllCsvExport = {
+        val name = "basket-purchases-${LedgerMath.todayIso()}.csv"
+        pendingExport = PendingExport(viewModel.buildAllPurchasesCsv(), name)
+        csvExportLauncher.launch(name)
+    }
+
+    val triggerMonthCsvExport: (String) -> Unit = { monthKey ->
+        val name = "basket-$monthKey.csv"
+        pendingExport = PendingExport(viewModel.buildMonthCsv(monthKey), name)
+        csvExportLauncher.launch(name)
+    }
+
+    val triggerImport = {
+        importLauncher.launch(arrayOf("application/json", "text/csv", "text/comma-separated-values", "text/plain"))
+    }
+
+    BackHandler(enabled = state.activeSheet != null || state.backStack.isNotEmpty() || state.activeTab != BasketTab.HOME) {
+        viewModel.popScreen()
+    }
+
+    val routeKey = remember(state.activeTab, state.currentSubScreen) {
+        state.currentSubScreen ?: state.activeTab
+    }
+
+    val scrollState = rememberScrollState()
+    LaunchedEffect(routeKey) {
+        scrollState.scrollTo(0)
+    }
+
+    val showStickyBar by remember { derivedStateOf { scrollState.value > 72 } }
+    val fabCondensed by remember { derivedStateOf { scrollState.value > 110 } }
+    val showFab = state.activeTab == BasketTab.HOME && state.currentSubScreen == null
+
+    val stickyTitle = when (val sub = state.currentSubScreen) {
+        null -> when (state.activeTab) {
+            BasketTab.HOME -> "Basket"
+            BasketTab.MONTHS -> "Months"
+            BasketTab.ANALYSIS -> "Analysis"
+            BasketTab.MENU -> "Menu"
+        }
+        is BasketSubScreen.MonthDetail -> LedgerMath.formatMonthYear(sub.monthKey)
+        BasketSubScreen.PriceChangesAll -> "Price Changes"
+        BasketSubScreen.Products -> "Products"
+        is BasketSubScreen.ProductDetail -> state.data.products.find { it.id == sub.productId }?.name ?: "Product Details"
+        BasketSubScreen.Categories -> "Categories"
+        is BasketSubScreen.CategoryDetail -> state.data.categories.find { it.id == sub.categoryId }?.name ?: "Category"
+        BasketSubScreen.Stores -> "Stores"
+        is BasketSubScreen.StoreDetail -> state.data.stores.find { it.id == sub.storeId }?.name ?: "Store"
+        BasketSubScreen.PaymentRecords -> "Payment Records"
+        is BasketSubScreen.StorePayments -> state.data.stores.find { it.id == sub.storeId }?.name ?: "Store Payments"
+        BasketSubScreen.ShoppingPlan -> "Shopping Plan"
+        BasketSubScreen.Notes -> "Notes"
+        BasketSubScreen.Budgets -> "Budgets"
+        BasketSubScreen.PriceWatch -> "Price Watch"
+        BasketSubScreen.Reminders -> "Reminders"
+        BasketSubScreen.Settings -> "Settings"
+        BasketSubScreen.Units -> "Units & Measurements"
+    }
+
+    // O(1) invalidation counter so 90Hz scrolling never hashes lists per frame
+    var dataVersion by remember { mutableIntStateOf(0) }
+    LaunchedEffect(state.data, routeKey) {
+        dataVersion++
+    }
+
+    val elasticState = rememberOneUiElasticOverscrollState()
+    val backdropState = rememberBackdropBlurState(
+        invalidationTick = {
+            scrollState.value + dataVersion + (elasticState.offsetPx * 10f).toInt()
+        }
+    )
+
+    val navTransitionKey = remember(state.activeTab, state.backStack) {
+        RouteTransitionKey(
+            route = routeKey,
+            tabIndex = state.activeTab.ordinal,
+            depth = state.backStack.size
+        )
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Backdrop Source Layer (Ambient Orbs + Elastic Scrollable Content) captured on GPU for real-time frosted blur
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .backdropBlurSource(backdropState)
+        ) {
+            // Ambient Mint / Emerald Glow Layer
+            AmbientMintBackdrop()
+
+            // Centered responsive One UI scrolling viewport with Elastic End-of-Scroll Bounce
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 560.dp)
+                    .align(Alignment.TopCenter)
+            ) {
+                CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
+                    // Directional One UI 9 Horizontal Slide + Scale + Bounce Screen Transitions
+                    AnimatedContent(
+                        targetState = navTransitionKey,
+                        transitionSpec = {
+                            val forward = when {
+                                targetState.depth > initialState.depth -> true
+                                targetState.depth < initialState.depth -> false
+                                else -> targetState.tabIndex >= initialState.tabIndex
+                            }
+                            val slideSpring = spring<IntOffset>(
+                                dampingRatio = 0.80f,
+                                stiffness = 360f
+                            )
+                            val enterOffset: (Int) -> Int = { fullWidth ->
+                                if (forward) (fullWidth * 0.24f).toInt() else -(fullWidth * 0.20f).toInt()
+                            }
+                            val exitOffset: (Int) -> Int = { fullWidth ->
+                                if (forward) -(fullWidth * 0.12f).toInt() else (fullWidth * 0.24f).toInt()
+                            }
+                            (slideInHorizontally(animationSpec = slideSpring, initialOffsetX = enterOffset) +
+                                fadeIn(tween(200)) +
+                                scaleIn(
+                                    initialScale = 0.975f,
+                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 380f)
+                                )) togetherWith (
+                                slideOutHorizontally(animationSpec = tween(180), targetOffsetX = exitOffset) +
+                                    fadeOut(tween(140))
+                                )
+                        },
+                        label = "oneUiScreenTransition",
+                        modifier = Modifier.fillMaxSize()
+                    ) { transitionTarget ->
+                        val currentRoute = transitionTarget.route
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .oneUiElasticOverscroll(elasticState)
+                                .verticalScroll(scrollState)
+                                .statusBarsPadding()
+                                .padding(horizontal = 16.dp)
+                                .padding(top = 10.dp)
+                        ) {
+                    when (currentRoute) {
+                        BasketTab.HOME -> HomeTabScreen(
+                            data = state.data,
+                            onOpenCurrentMonth = { viewModel.pushScreen(BasketSubScreen.MonthDetail(LedgerMath.currentMonthKey())) },
+                            onOpenPriceChanges = { viewModel.pushScreen(BasketSubScreen.PriceChangesAll) },
+                            onOpenShoppingCart = { viewModel.pushScreen(BasketSubScreen.ShoppingPlan) },
+                            onOpenMonthsTab = { viewModel.selectTab(BasketTab.MONTHS) },
+                            onOpenProductByName = { viewModel.openProductByName(it) },
+                            onEditPurchase = { viewModel.openSheet(BasketSheet.PurchaseForm(existing = it)) }
+                        )
+                        BasketTab.MONTHS -> MonthsTabScreen(
+                            data = state.data,
+                            onOpenMonth = { viewModel.pushScreen(BasketSubScreen.MonthDetail(it)) },
+                            onOpenAnalysis = { viewModel.selectTab(BasketTab.ANALYSIS) }
+                        )
+                        BasketTab.ANALYSIS -> AnalysisTabScreen(
+                            data = state.data,
+                            selectedProduct = state.selectedAnalysisProduct,
+                            onSelectProduct = { viewModel.selectAnalysisProduct(it) },
+                            onOpenMonth = { viewModel.pushScreen(BasketSubScreen.MonthDetail(it)) },
+                            onOpenProductByName = { viewModel.openProductByName(it) }
+                        )
+                        BasketTab.MENU -> MenuTabScreen(
+                            data = state.data,
+                            onOpenSubScreen = { viewModel.pushScreen(it) }
+                        )
+                        is BasketSubScreen.MonthDetail -> MonthDetailScreen(
+                            monthKey = currentRoute.monthKey,
+                            data = state.data,
+                            searchQuery = state.searchQuery,
+                            onSearchChange = { viewModel.updateSearchQuery(it) },
+                            onBack = { viewModel.popScreen() },
+                            onExportMonthCsv = triggerMonthCsvExport,
+                            onEditPurchase = { viewModel.openSheet(BasketSheet.PurchaseForm(existing = it)) }
+                        )
+                        BasketSubScreen.PriceChangesAll -> AllPriceChangesScreen(
+                            data = state.data,
+                            onBack = { viewModel.popScreen() },
+                            onOpenProductByName = { viewModel.openProductByName(it) }
+                        )
+                        BasketSubScreen.Products -> ProductsScreen(
+                            data = state.data,
+                            searchQuery = state.searchQuery,
+                            onSearchChange = { viewModel.updateSearchQuery(it) },
+                            onBack = { viewModel.popScreen() },
+                            onAddProduct = { viewModel.openSheet(BasketSheet.ProductForm()) },
+                            onOpenProduct = { viewModel.pushScreen(BasketSubScreen.ProductDetail(it)) },
+                            onHoldProduct = { viewModel.openSheet(BasketSheet.ProductHoldActions(it)) }
+                        )
+                        is BasketSubScreen.ProductDetail -> ProductDetailScreen(
+                            productId = currentRoute.productId,
+                            data = state.data,
+                            onBack = { viewModel.popScreen() },
+                            onEditProduct = { viewModel.openSheet(BasketSheet.ProductForm(it)) },
+                            onDeleteProduct = { viewModel.deleteProduct(it) }
+                        )
+                        BasketSubScreen.Categories -> CategoriesScreen(
+                            data = state.data,
+                            onBack = { viewModel.popScreen() },
+                            onAddCategory = { viewModel.openSheet(BasketSheet.CategoryForm()) },
+                            onOpenCategory = { viewModel.pushScreen(BasketSubScreen.CategoryDetail(it)) },
+                            onHoldCategory = { viewModel.openSheet(BasketSheet.CategoryHoldActions(it)) }
+                        )
+                        is BasketSubScreen.CategoryDetail -> CategoryDetailScreen(
+                            categoryId = currentRoute.categoryId,
+                            data = state.data,
+                            onBack = { viewModel.popScreen() },
+                            onAddProductsToCategory = { viewModel.openSheet(BasketSheet.CategoryAddProducts(it)) },
+                            onOpenProduct = { viewModel.pushScreen(BasketSubScreen.ProductDetail(it)) },
+                            onHoldCategoryProduct = { pid, cid -> viewModel.openSheet(BasketSheet.ProductHoldActions(pid, cid)) }
+                        )
+                        BasketSubScreen.Stores -> StoresScreen(
+                            data = state.data,
+                            onBack = { viewModel.popScreen() },
+                            onAddStore = { viewModel.openSheet(BasketSheet.StoreForm()) },
+                            onOpenStore = { viewModel.pushScreen(BasketSubScreen.StoreDetail(it)) },
+                            onHoldStore = { viewModel.openSheet(BasketSheet.StoreHoldActions(it)) },
+                            onMoveStoreUp = { viewModel.moveStoreUp(it) }
+                        )
+                        is BasketSubScreen.StoreDetail -> StoreDetailScreen(
+                            storeId = currentRoute.storeId,
+                            data = state.data,
+                            onBack = { viewModel.popScreen() },
+                            onEditStore = { viewModel.openSheet(BasketSheet.StoreForm(it)) },
+                            onDeleteStore = { viewModel.deleteStore(it) },
+                            onEditPurchase = { viewModel.openSheet(BasketSheet.PurchaseForm(existing = it)) },
+                            onAddPurchaseForStore = { viewModel.openSheet(BasketSheet.PurchaseForm(presetStoreId = it)) }
+                        )
+                        BasketSubScreen.PaymentRecords -> PaymentRecordsScreen(
+                            data = state.data,
+                            onBack = { viewModel.popScreen() },
+                            onAddStore = { viewModel.openSheet(BasketSheet.StoreForm()) },
+                            onOpenStorePayments = { viewModel.pushScreen(BasketSubScreen.StorePayments(it)) }
+                        )
+                        is BasketSubScreen.StorePayments -> StorePaymentsDetailScreen(
+                            storeId = currentRoute.storeId,
+                            data = state.data,
+                            onBack = { viewModel.popScreen() },
+                            onAddPayment = { viewModel.openSheet(BasketSheet.PaymentForm(it)) },
+                            onEditPayment = { viewModel.openSheet(BasketSheet.PaymentForm(it.storeId, it)) },
+                            onDeletePayment = { viewModel.deletePayment(it) }
+                        )
+                        BasketSubScreen.ShoppingPlan -> ShoppingPlanScreen(
+                            data = state.data,
+                            onBack = { viewModel.popScreen() },
+                            onAddPlan = { viewModel.openSheet(BasketSheet.ShoppingPlanForm) },
+                            onStepQuantity = { item, delta -> viewModel.stepShoppingPlanQuantity(item, delta) },
+                            onToggleInCart = { viewModel.togglePlanItemInCart(it) },
+                            onMarkBought = { viewModel.markPlanItemBought(it) },
+                            onDeletePlanItem = { viewModel.deleteShoppingPlanItem(it) },
+                            onCheckoutSelected = { viewModel.checkoutSelectedCartItems() }
+                        )
+                        BasketSubScreen.Notes -> NotesScreen(
+                            data = state.data,
+                            onBack = { viewModel.popScreen() },
+                            onAddNote = { viewModel.openSheet(BasketSheet.NoteForm()) },
+                            onEditNote = { viewModel.openSheet(BasketSheet.NoteForm(it)) }
+                        )
+                        BasketSubScreen.Budgets -> BudgetsScreen(
+                            data = state.data,
+                            onBack = { viewModel.popScreen() },
+                            onAddBudget = { viewModel.openSheet(BasketSheet.BudgetForm()) },
+                            onEditBudget = { viewModel.openSheet(BasketSheet.BudgetForm(it)) }
+                        )
+                        BasketSubScreen.PriceWatch -> PriceWatchScreen(
+                            data = state.data,
+                            onBack = { viewModel.popScreen() },
+                            onAddWatch = { viewModel.openSheet(BasketSheet.PriceWatchForm) },
+                            onDeleteWatch = { viewModel.deletePriceWatch(it) }
+                        )
+                        BasketSubScreen.Reminders -> RemindersScreen(
+                            data = state.data,
+                            onBack = { viewModel.popScreen() },
+                            onAddReminder = { viewModel.openSheet(BasketSheet.ReminderForm()) },
+                            onToggleReminder = { viewModel.toggleReminder(it) },
+                            onEditReminder = { viewModel.openSheet(BasketSheet.ReminderForm(it)) },
+                            onDeleteReminder = { viewModel.deleteReminder(it) }
+                        )
+                        BasketSubScreen.Settings -> SettingsScreen(
+                            data = state.data,
+                            onBack = { viewModel.popScreen() },
+                            onSetTheme = { viewModel.setThemeMode(it) },
+                            onOpenExport = { viewModel.openSheet(BasketSheet.ExportOptions) },
+                            onTriggerImport = triggerImport,
+                            onOpenClearData = { viewModel.openSheet(BasketSheet.ClearDataConfirm) },
+                            onOpenUnits = { viewModel.pushScreen(BasketSubScreen.Units) },
+                            onOpenCategories = { viewModel.pushScreen(BasketSubScreen.Categories) }
+                        )
+                        BasketSubScreen.Units -> UnitsScreen(
+                            data = state.data,
+                            onBack = { viewModel.popScreen() },
+                            onAddUnit = { viewModel.openSheet(BasketSheet.UnitForm()) },
+                            onEditUnit = { viewModel.openSheet(BasketSheet.UnitForm(it)) },
+                            onDeleteUnit = { viewModel.deleteUnit(it) }
+                        )
+                    }
+
+                        // Generous bottom clearance for Floating Add Pill + Floating Capsule Bottom Nav
+                        Spacer(
+                            modifier = Modifier
+                                .navigationBarsPadding()
+                                .height(152.dp)
+                        )
+                    }
+                }
+            }
+        }
+        }
+
+        // Overlaid Frosted Glass Chrome Container (samples & blurs the live backdrop layer above)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 560.dp)
+                .align(Alignment.TopCenter)
+        ) {
+            // Collapsible Sticky One UI Frosted Header
+            Box(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+                OneUiStickyTopBar(
+                    visible = showStickyBar,
+                    title = stickyTitle,
+                    showBack = state.currentSubScreen != null,
+                    onBack = { viewModel.popScreen() },
+                    backdropState = backdropState,
+                    trailing = {
+                        when (val sub = state.currentSubScreen) {
+                            is BasketSubScreen.MonthDetail -> OneUiIconButton(
+                                icon = Icons.Rounded.Download,
+                                contentDescription = "Export CSV",
+                                size = 36.dp,
+                                onClick = { triggerMonthCsvExport(sub.monthKey) }
+                            )
+                            BasketSubScreen.Products -> OneUiIconButton(
+                                icon = Icons.Rounded.Add,
+                                contentDescription = "Add product",
+                                size = 36.dp,
+                                onClick = { viewModel.openSheet(BasketSheet.ProductForm()) }
+                            )
+                            BasketSubScreen.Categories -> OneUiIconButton(
+                                icon = Icons.Rounded.Add,
+                                contentDescription = "Add category",
+                                size = 36.dp,
+                                onClick = { viewModel.openSheet(BasketSheet.CategoryForm()) }
+                            )
+                            BasketSubScreen.Stores -> OneUiIconButton(
+                                icon = Icons.Rounded.Add,
+                                contentDescription = "Add store",
+                                size = 36.dp,
+                                onClick = { viewModel.openSheet(BasketSheet.StoreForm()) }
+                            )
+                            BasketSubScreen.ShoppingPlan -> OneUiIconButton(
+                                icon = Icons.Rounded.Add,
+                                contentDescription = "Add to shopping plan",
+                                size = 36.dp,
+                                onClick = { viewModel.openSheet(BasketSheet.ShoppingPlanForm) }
+                            )
+                            BasketSubScreen.Notes -> OneUiIconButton(
+                                icon = Icons.Rounded.Add,
+                                contentDescription = "Add note",
+                                size = 36.dp,
+                                onClick = { viewModel.openSheet(BasketSheet.NoteForm()) }
+                            )
+                            BasketSubScreen.Budgets -> OneUiIconButton(
+                                icon = Icons.Rounded.Add,
+                                contentDescription = "Add budget",
+                                size = 36.dp,
+                                onClick = { viewModel.openSheet(BasketSheet.BudgetForm()) }
+                            )
+                            BasketSubScreen.PriceWatch -> OneUiIconButton(
+                                icon = Icons.Rounded.Add,
+                                contentDescription = "Add price watch",
+                                size = 36.dp,
+                                onClick = { viewModel.openSheet(BasketSheet.PriceWatchForm) }
+                            )
+                            BasketSubScreen.Reminders -> OneUiIconButton(
+                                icon = Icons.Rounded.Add,
+                                contentDescription = "Add reminder",
+                                size = 36.dp,
+                                onClick = { viewModel.openSheet(BasketSheet.ReminderForm()) }
+                            )
+                            BasketSubScreen.Units -> OneUiIconButton(
+                                icon = Icons.Rounded.Add,
+                                contentDescription = "Add unit",
+                                size = 36.dp,
+                                onClick = { viewModel.openSheet(BasketSheet.UnitForm()) }
+                            )
+                            else -> Unit
+                        }
+                    }
+                )
+            }
+
+            // Floating "Add purchase +" Pill (Home Tab) with live frosted glass blur
+            FloatingAddPurchasePill(
+                visible = showFab,
+                condensed = fabCondensed,
+                onClick = { viewModel.openSheet(BasketSheet.PurchaseForm()) },
+                backdropState = backdropState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 88.dp)
+            )
+
+            // Floating Frosted Glass Capsule Bottom Navigation with live frosted glass blur
+            FloatingGlassBottomNav(
+                activeTab = state.activeTab,
+                cartBadgeCount = state.cartCount,
+                onSelectTab = { viewModel.selectTab(it) },
+                backdropState = backdropState,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+
+            // Non-blocking One UI Top Toast Pill with live frosted glass blur
+            OneUiToastPill(
+                message = state.toastMessage,
+                backdropState = backdropState,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+        }
+    }
+
+    // Interactive Frosted Bottom Sheet Modal
+    BasketSheetHost(
+        sheet = state.activeSheet,
+        data = state.data,
+        viewModel = viewModel,
+        onExportJson = triggerJsonExport,
+        onExportAllCsv = triggerAllCsvExport
+    )
+}

@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Basket</string>
+    <string name="app_tagline">Offline Household Purchase &amp; Unit-Price Ledger</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_months">Months</string>
+    <string name="nav_analysis">Analysis</string>
+    <string name="nav_menu">Menu</string>
+    <string name="action_add_purchase">Add purchase</string>
+    <string name="action_back">Back</string>
+    <string name="action_close">Close</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_add">Add</string>
+    <string name="action_export_csv">Export CSV</string>
+    <string name="action_done">Done</string>
+    <string name="cd_basket_logo">Basket app logo</string>
+</resources>

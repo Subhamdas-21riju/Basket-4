@@ -1,0 +1,6 @@
+{
+  "name": "Basket",
+  "description": "Offline household purchase, shopping cart, and unit-price ledger with One UI 9 frosted glass UI",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

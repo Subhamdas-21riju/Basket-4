@@ -451,10 +451,10 @@ fun OneUiStickyTopBar(
             backdropState = backdropState,
             shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp),
             tintColor = palette.glassSticky,
-            topSheenColor = if (palette.isDark) Color(0x226EE7B7) else Color(0xB0FFFFFF),
-            specularBorderColor = palette.glassBorder,
-            borderColor = palette.glassBorder,
-            blurRadius = 16.dp,
+            topSheenColor = if (palette.isDark) Color(0x14FFFFFF) else Color(0x88FFFFFF),
+            specularBorderColor = if (palette.isDark) Color(0x30FFFFFF) else Color(0xDCFFFFFF),
+            borderColor = if (palette.isDark) Color(0x18FFFFFF) else Color(0x96FFFFFF),
+            blurRadius = 22.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -908,10 +908,10 @@ fun FloatingAddPurchasePill(
             backdropState = backdropState,
             shape = CircleShape,
             tintColor = palette.glassNav,
-            topSheenColor = if (palette.isDark) Color(0x326EE7B7) else Color(0xC8FFFFFF),
-            specularBorderColor = palette.glassSpecular,
-            borderColor = palette.glassBorder,
-            blurRadius = 16.dp,
+            topSheenColor = if (palette.isDark) Color(0x18FFFFFF) else Color(0x8CFFFFFF),
+            specularBorderColor = if (palette.isDark) Color(0x38FFFFFF) else Color(0xE0FFFFFF),
+            borderColor = if (palette.isDark) Color(0x1AFFFFFF) else Color(0x99FFFFFF),
+            blurRadius = 22.dp,
             modifier = Modifier
                 .testTag("fab_add_purchase")
                 .graphicsLayer {
@@ -963,10 +963,10 @@ fun FloatingGlassBottomNav(
         backdropState = backdropState,
         shape = CircleShape,
         tintColor = palette.glassNav,
-        topSheenColor = if (palette.isDark) Color(0x2E6EE7B7) else Color(0xCCFFFFFF),
-        specularBorderColor = palette.glassSpecular,
-        borderColor = palette.glassBorder,
-        blurRadius = 16.dp,
+        topSheenColor = if (palette.isDark) Color(0x16FFFFFF) else Color(0x8AFFFFFF),
+        specularBorderColor = if (palette.isDark) Color(0x38FFFFFF) else Color(0xE0FFFFFF),
+        borderColor = if (palette.isDark) Color(0x1AFFFFFF) else Color(0x99FFFFFF),
+        blurRadius = 22.dp,
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
@@ -995,7 +995,11 @@ fun FloatingGlassBottomNav(
                     }
                     .clip(CircleShape)
                     .background(palette.navPill)
-                    .border(1.dp, palette.glassSpecular, CircleShape)
+                    .border(
+                        width = 1.dp,
+                        color = if (palette.isDark) Color(0x32FFFFFF) else Color(0xB8FFFFFF),
+                        shape = CircleShape
+                    )
             )
 
             Row(modifier = Modifier.fillMaxSize()) {
@@ -1012,8 +1016,8 @@ fun FloatingGlassBottomNav(
                         label = "tabIconLift"
                     )
                     val contentColor by animateColorAsState(
-                        targetValue = if (isSelected) palette.accentMint else palette.textSecondary,
-                        animationSpec = tween(200),
+                        targetValue = if (isSelected) palette.navActive else palette.navInactive,
+                        animationSpec = tween(180),
                         label = "tabColor"
                     )
                     val icon = when (tab) {
@@ -1106,10 +1110,10 @@ fun OneUiToastPill(
             backdropState = backdropState,
             shape = CircleShape,
             tintColor = palette.glassNav,
-            topSheenColor = if (palette.isDark) Color(0x306EE7B7) else Color(0xCCFFFFFF),
-            specularBorderColor = palette.glassSpecular,
-            borderColor = palette.glassBorder,
-            blurRadius = 16.dp
+            topSheenColor = if (palette.isDark) Color(0x16FFFFFF) else Color(0x8CFFFFFF),
+            specularBorderColor = if (palette.isDark) Color(0x38FFFFFF) else Color(0xE0FFFFFF),
+            borderColor = if (palette.isDark) Color(0x1AFFFFFF) else Color(0x99FFFFFF),
+            blurRadius = 22.dp
         ) {
             Box(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),

@@ -58,11 +58,12 @@ fun HomeTabScreen(
     val monthPurchases = remember(data.purchases, curYM) {
         data.purchases.filter { it.date.startsWith(curYM) }
     }
-    val totalSpent = remember(monthPurchases) { monthPurchases.sumOf { it.amount } }
-    val amountPaid = remember(data.payments, curYM) {
-        data.payments.filter { it.date.startsWith(curYM) }.sumOf { it.amount }
+    val balance = remember(data.purchases, data.payments, curYM) {
+        LedgerMath.computeMonthlyBalance(curYM, data.purchases, data.payments)
     }
-    val remainingDue = max(0.0, totalSpent - amountPaid)
+    val totalSpent = balance.monthSpent
+    val amountPaid = balance.monthPaid
+    val remainingDue = balance.remainingDue
 
     val comparisons = remember(monthPurchases, data.purchases, data.units) {
         monthPurchases
@@ -141,6 +142,21 @@ fun HomeTabScreen(
                         color = if (remainingDue > 0.0) palette.accentRed else palette.textSecondary
                     )
                 }
+            }
+            if (balance.previousBalance > 0.005) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Includes ${LedgerMath.fmtMoney(balance.previousBalance, sym)} carried forward from previous months",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.accentRed
+                )
+            } else if (balance.previousBalance < -0.005) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Includes ${LedgerMath.fmtMoney(-balance.previousBalance, sym)} advance from previous months",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.accentMint
+                )
             }
         }
 

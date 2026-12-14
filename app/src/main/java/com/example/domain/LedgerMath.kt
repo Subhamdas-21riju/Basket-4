@@ -1,5 +1,6 @@
 package com.example.domain
 
+import com.example.data.model.PaymentEntity
 import com.example.data.model.PurchaseEntity
 import com.example.data.model.UnitEntity
 import java.text.NumberFormat
@@ -9,6 +10,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 data class NormalizedUnitPrice(
@@ -30,6 +32,14 @@ data class MonthGroup(
     val year: String,
     val items: List<PurchaseEntity>,
     val total: Double
+)
+
+data class MonthlyBalanceSummary(
+    val monthSpent: Double,
+    val monthPaid: Double,
+    val previousBalance: Double,
+    val remainingDue: Double,
+    val advanceCredit: Double
 )
 
 object LedgerMath {
@@ -225,5 +235,40 @@ object LedgerMath {
                     total = items.sumOf { it.amount }
                 )
             }
+    }
+
+    /**
+     * Computes monthly spending, payments, and carried-forward remaining due.
+     * Unpaid balance from all months prior to [monthKey] is carried forward into [monthKey]
+     * so remaining dues never disappear when a new month starts.
+     */
+    fun computeMonthlyBalance(
+        monthKey: String,
+        purchases: List<PurchaseEntity>,
+        payments: List<PaymentEntity>
+    ): MonthlyBalanceSummary {
+        val prevPurchases = purchases
+            .filter { it.date.length >= 7 && it.date.take(7) < monthKey }
+            .sumOf { it.amount }
+        val prevPayments = payments
+            .filter { it.date.length >= 7 && it.date.take(7) < monthKey }
+            .sumOf { it.amount }
+        val previousBalance = prevPurchases - prevPayments
+
+        val monthSpent = purchases
+            .filter { it.date.startsWith(monthKey) }
+            .sumOf { it.amount }
+        val monthPaid = payments
+            .filter { it.date.startsWith(monthKey) }
+            .sumOf { it.amount }
+
+        val netDue = previousBalance + monthSpent - monthPaid
+        return MonthlyBalanceSummary(
+            monthSpent = monthSpent,
+            monthPaid = monthPaid,
+            previousBalance = previousBalance,
+            remainingDue = max(0.0, netDue),
+            advanceCredit = max(0.0, -netDue)
+        )
     }
 }

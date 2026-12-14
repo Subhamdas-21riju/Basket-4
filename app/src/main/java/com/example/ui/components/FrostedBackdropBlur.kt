@@ -94,7 +94,7 @@ fun FrostedGlassSurface(
     specularBorderColor: Color,
     borderColor: Color,
     modifier: Modifier = Modifier,
-    blurRadius: Dp = 18.dp,
+    blurRadius: Dp = 22.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
     val density = LocalDensity.current
@@ -117,30 +117,26 @@ fun FrostedGlassSurface(
 
     val rimBrush = remember(specularBorderColor, borderColor) {
         Brush.verticalGradient(
-            colors = listOf(
-                specularBorderColor,
-                borderColor,
-                borderColor.copy(alpha = borderColor.alpha * 0.65f)
-            )
+            0.0f to specularBorderColor,
+            0.35f to borderColor,
+            1.0f to borderColor.copy(alpha = borderColor.alpha * 0.7f)
         )
     }
 
+    // True uniform frosted glass tint with only a whisper-thin top edge glass reflection (no heavy gradient)
     val sheenBrush = remember(tintColor, topSheenColor) {
         Brush.verticalGradient(
-            colors = listOf(
-                topSheenColor,
-                tintColor,
-                tintColor.copy(alpha = (tintColor.alpha + 0.08f).coerceAtMost(0.95f))
-            )
+            0.0f to topSheenColor,
+            0.20f to tintColor,
+            1.0f to tintColor
         )
     }
 
     val fallbackBrush = remember(tintColor, topSheenColor) {
         Brush.verticalGradient(
-            colors = listOf(
-                topSheenColor.copy(alpha = (topSheenColor.alpha + 0.25f).coerceAtMost(0.96f)),
-                tintColor.copy(alpha = (tintColor.alpha + 0.24f).coerceAtMost(0.94f))
-            )
+            0.0f to topSheenColor.copy(alpha = (topSheenColor.alpha + 0.25f).coerceAtMost(0.95f)),
+            0.22f to tintColor.copy(alpha = (tintColor.alpha + 0.28f).coerceAtMost(0.92f)),
+            1.0f to tintColor.copy(alpha = (tintColor.alpha + 0.28f).coerceAtMost(0.92f))
         )
     }
 

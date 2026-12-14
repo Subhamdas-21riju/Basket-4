@@ -192,11 +192,12 @@ fun MonthDetailScreen(
             .filter { it.date.startsWith(monthKey) }
             .sortedWith(compareByDescending<PurchaseEntity> { it.date }.thenByDescending { it.createdAt })
     }
-    val total = remember(items) { items.sumOf { it.amount } }
-    val paid = remember(data.payments, monthKey) {
-        data.payments.filter { it.date.startsWith(monthKey) }.sumOf { it.amount }
+    val balance = remember(data.purchases, data.payments, monthKey) {
+        LedgerMath.computeMonthlyBalance(monthKey, data.purchases, data.payments)
     }
-    val remaining = max(0.0, total - paid)
+    val total = balance.monthSpent
+    val paid = balance.monthPaid
+    val remaining = balance.remainingDue
 
     val filtered = remember(items, searchQuery) {
         val q = searchQuery.trim().lowercase()
@@ -252,6 +253,21 @@ fun MonthDetailScreen(
                         color = if (remaining > 0.0) palette.accentRed else palette.textSecondary
                     )
                 }
+            }
+            if (balance.previousBalance > 0.005) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Includes ${LedgerMath.fmtMoney(balance.previousBalance, sym)} carried forward from earlier months",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.accentRed
+                )
+            } else if (balance.previousBalance < -0.005) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Includes ${LedgerMath.fmtMoney(-balance.previousBalance, sym)} advance from earlier months",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.accentMint
+                )
             }
         }
 

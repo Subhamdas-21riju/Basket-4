@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
             if (bestMode != null && bestMode.refreshRate >= 89f) {
                 window.attributes = window.attributes.apply {
                     preferredDisplayModeId = bestMode.modeId
+                    preferredRefreshRate = bestMode.refreshRate
                 }
             }
         }

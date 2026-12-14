@@ -2,21 +2,14 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,7 +19,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -71,11 +63,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -92,20 +83,20 @@ import com.example.viewmodel.BasketTab
 
 object OneUiMotion {
     val SpringSnappy = spring<Float>(
-        dampingRatio = 0.56f,
-        stiffness = 460f
+        dampingRatio = 0.62f,
+        stiffness = 680f
     )
     val SpringBouncyIcon = spring<Float>(
-        dampingRatio = 0.46f,
-        stiffness = 440f
+        dampingRatio = 0.50f,
+        stiffness = 620f
     )
     val SpringFluid = spring<Float>(
-        dampingRatio = 0.72f,
-        stiffness = 340f
+        dampingRatio = 0.76f,
+        stiffness = 520f
     )
     val SpringDp = spring<Dp>(
-        dampingRatio = 0.66f,
-        stiffness = 360f
+        dampingRatio = 0.74f,
+        stiffness = 560f
     )
 }
 
@@ -114,68 +105,39 @@ fun AmbientMintBackdrop(
     modifier: Modifier = Modifier
 ) {
     val palette = BasketThemeTokens.palette
-    val infiniteTransition = rememberInfiniteTransition(label = "ambientOrbs")
-    val drift by infiniteTransition.animateFloat(
-        initialValue = -14f,
-        targetValue = 14f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 8200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "orbDrift"
-    )
-
-    val bgBrush = remember(palette.bgTop, palette.bgBottom) {
-        Brush.verticalGradient(colors = listOf(palette.bgTop, palette.bgBottom))
-    }
-
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(bgBrush)
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val d = drift
-
-            // Top-right emerald glow orb
-            val topCenter = Offset(w * 0.88f + d, h * 0.08f - d * 0.6f)
-            drawCircle(
-                brush = Brush.radialGradient(
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val bgBrush = Brush.verticalGradient(colors = listOf(palette.bgTop, palette.bgBottom))
+                val topCenter = Offset(w * 0.88f, h * 0.08f)
+                val midCenter = Offset(w * 0.06f, h * 0.44f)
+                val botCenter = Offset(w * 0.85f, h * 0.90f)
+                val topBrush = Brush.radialGradient(
                     colors = listOf(palette.orb1, Color.Transparent),
                     center = topCenter,
                     radius = w * 0.62f
-                ),
-                radius = w * 0.62f,
-                center = topCenter
-            )
-
-            // Mid-left emerald glow orb
-            val midCenter = Offset(w * 0.06f - d * 0.8f, h * 0.44f + d)
-            drawCircle(
-                brush = Brush.radialGradient(
+                )
+                val midBrush = Brush.radialGradient(
                     colors = listOf(palette.orb2, Color.Transparent),
                     center = midCenter,
                     radius = w * 0.68f
-                ),
-                radius = w * 0.68f,
-                center = midCenter
-            )
-
-            // Bottom-right emerald glow orb
-            val botCenter = Offset(w * 0.85f + d * 0.5f, h * 0.90f - d * 0.7f)
-            drawCircle(
-                brush = Brush.radialGradient(
+                )
+                val botBrush = Brush.radialGradient(
                     colors = listOf(palette.orb3, Color.Transparent),
                     center = botCenter,
                     radius = w * 0.58f
-                ),
-                radius = w * 0.58f,
-                center = botCenter
-            )
-        }
-    }
+                )
+                onDrawBehind {
+                    drawRect(brush = bgBrush)
+                    drawCircle(brush = topBrush, radius = w * 0.62f, center = topCenter)
+                    drawCircle(brush = midBrush, radius = w * 0.68f, center = midCenter)
+                    drawCircle(brush = botBrush, radius = w * 0.58f, center = botCenter)
+                }
+            }
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -189,20 +151,8 @@ fun GlassCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = BasketThemeTokens.palette
-    val haptic = LocalHapticFeedback.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && (onClick != null || onLongClick != null)) 0.972f else 1f,
-        animationSpec = OneUiMotion.SpringSnappy,
-        label = "glassCardScale"
-    )
-    val shape = RoundedCornerShape(cornerRadius)
-    val borderColor by animateColorAsState(
-        targetValue = if (isPressed && onLongClick != null) palette.accentMint else palette.glassBorder,
-        animationSpec = tween(180),
-        label = "glassCardBorder"
-    )
+    val isInteractive = onClick != null || onLongClick != null
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
     val glassBrush = remember(palette) {
         Brush.verticalGradient(
@@ -213,51 +163,62 @@ fun GlassCard(
         )
     }
 
-    val rimBrush = remember(palette, borderColor) {
+    val rimBrush = remember(palette) {
         Brush.verticalGradient(
             colors = listOf(
-                if (borderColor == palette.accentMint) palette.accentMint else palette.glassSpecular,
-                borderColor,
-                borderColor.copy(alpha = borderColor.alpha * 0.65f)
+                palette.glassSpecular,
+                palette.glassBorder,
+                palette.glassBorder.copy(alpha = palette.glassBorder.alpha * 0.65f)
             )
         )
     }
 
-    val clickableMod = when {
-        onClick != null && onLongClick != null -> Modifier.combinedClickable(
-            interactionSource = interactionSource,
-            indication = ripple(color = palette.ripple),
-            onClick = onClick,
-            onLongClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onLongClick()
+    val interactiveMod = if (isInteractive) {
+        val haptic = LocalHapticFeedback.current
+        val interactionSource = remember { MutableInteractionSource() }
+        val isPressed by interactionSource.collectIsPressedAsState()
+        val scale by animateFloatAsState(
+            targetValue = if (isPressed) 0.972f else 1f,
+            animationSpec = OneUiMotion.SpringSnappy,
+            label = "glassCardScale"
+        )
+        val clickHandler = when {
+            onClick != null && onLongClick != null -> Modifier.combinedClickable(
+                interactionSource = interactionSource,
+                indication = ripple(color = palette.ripple),
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            )
+            onClick != null -> Modifier.clickable(
+                interactionSource = interactionSource,
+                indication = ripple(color = palette.ripple),
+                onClick = onClick
+            )
+            else -> Modifier
+        }
+        Modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
             }
-        )
-        onClick != null -> Modifier.clickable(
-            interactionSource = interactionSource,
-            indication = ripple(color = palette.ripple),
-            onClick = onClick
-        )
-        else -> Modifier
+            .clip(shape)
+            .background(glassBrush)
+            .border(width = 1.dp, brush = rimBrush, shape = shape)
+            .then(clickHandler)
+    } else {
+        Modifier
+            .clip(shape)
+            .background(glassBrush)
+            .border(width = 1.dp, brush = rimBrush, shape = shape)
     }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .shadow(
-                elevation = if (palette.isDark) 10.dp else 6.dp,
-                shape = shape,
-                ambientColor = if (palette.isDark) Color.Black else Color(0x220E3E27),
-                spotColor = if (palette.isDark) Color.Black else Color(0x1E0E3E27)
-            )
-            .clip(shape)
-            .background(glassBrush)
-            .border(width = 1.dp, brush = rimBrush, shape = shape)
-            .then(clickableMod)
+            .then(interactiveMod)
             .padding(contentPadding),
         content = content
     )
@@ -274,41 +235,41 @@ fun GlassSubCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = BasketThemeTokens.palette
-    val haptic = LocalHapticFeedback.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && (onClick != null || onLongClick != null)) 0.975f else 1f,
-        animationSpec = OneUiMotion.SpringSnappy,
-        label = "glassSubScale"
-    )
-    val shape = RoundedCornerShape(cornerRadius)
+    val isInteractive = onClick != null || onLongClick != null
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     val rimBrush = remember(palette) {
         Brush.verticalGradient(
             colors = listOf(palette.glassSpecular, palette.glassBorder)
         )
     }
 
-    val clickableMod = when {
-        onClick != null && onLongClick != null -> Modifier.combinedClickable(
-            interactionSource = interactionSource,
-            indication = ripple(color = palette.ripple),
-            onClick = onClick,
-            onLongClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onLongClick()
-            }
+    val interactiveMod = if (isInteractive) {
+        val haptic = LocalHapticFeedback.current
+        val interactionSource = remember { MutableInteractionSource() }
+        val isPressed by interactionSource.collectIsPressedAsState()
+        val scale by animateFloatAsState(
+            targetValue = if (isPressed) 0.975f else 1f,
+            animationSpec = OneUiMotion.SpringSnappy,
+            label = "glassSubScale"
         )
-        onClick != null -> Modifier.clickable(
-            interactionSource = interactionSource,
-            indication = ripple(color = palette.ripple),
-            onClick = onClick
-        )
-        else -> Modifier
-    }
-
-    Column(
-        modifier = modifier
+        val clickableMod = when {
+            onClick != null && onLongClick != null -> Modifier.combinedClickable(
+                interactionSource = interactionSource,
+                indication = ripple(color = palette.ripple),
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            )
+            onClick != null -> Modifier.clickable(
+                interactionSource = interactionSource,
+                indication = ripple(color = palette.ripple),
+                onClick = onClick
+            )
+            else -> Modifier
+        }
+        Modifier
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -317,6 +278,16 @@ fun GlassSubCard(
             .background(palette.glassSubCard)
             .border(width = 1.dp, brush = rimBrush, shape = shape)
             .then(clickableMod)
+    } else {
+        Modifier
+            .clip(shape)
+            .background(palette.glassSubCard)
+            .border(width = 1.dp, brush = rimBrush, shape = shape)
+    }
+
+    Column(
+        modifier = modifier
+            .then(interactiveMod)
             .padding(contentPadding),
         content = content
     )
@@ -332,43 +303,50 @@ fun GlassListRow(
     content: @Composable RowScope.() -> Unit
 ) {
     val palette = BasketThemeTokens.palette
-    val haptic = LocalHapticFeedback.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && (onClick != null || onLongClick != null)) 0.982f else 1f,
-        animationSpec = OneUiMotion.SpringSnappy,
-        label = "rowScale"
-    )
+    val isInteractive = onClick != null || onLongClick != null
 
-    val clickMod = when {
-        onClick != null && onLongClick != null -> Modifier.combinedClickable(
-            interactionSource = interactionSource,
-            indication = ripple(color = palette.ripple),
-            onClick = onClick,
-            onLongClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onLongClick()
+    val rowInteractiveMod = if (isInteractive) {
+        val haptic = LocalHapticFeedback.current
+        val interactionSource = remember { MutableInteractionSource() }
+        val isPressed by interactionSource.collectIsPressedAsState()
+        val scale by animateFloatAsState(
+            targetValue = if (isPressed) 0.982f else 1f,
+            animationSpec = OneUiMotion.SpringSnappy,
+            label = "rowScale"
+        )
+        val clickMod = when {
+            onClick != null && onLongClick != null -> Modifier.combinedClickable(
+                interactionSource = interactionSource,
+                indication = ripple(color = palette.ripple),
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            )
+            onClick != null -> Modifier.clickable(
+                interactionSource = interactionSource,
+                indication = ripple(color = palette.ripple),
+                onClick = onClick
+            )
+            else -> Modifier
+        }
+        Modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
             }
-        )
-        onClick != null -> Modifier.clickable(
-            interactionSource = interactionSource,
-            indication = ripple(color = palette.ripple),
-            onClick = onClick
-        )
-        else -> Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .then(clickMod)
+    } else {
+        Modifier.clip(RoundedCornerShape(14.dp))
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .clip(RoundedCornerShape(14.dp))
-                .then(clickMod)
+                .then(rowInteractiveMod)
                 .padding(horizontal = 4.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -473,11 +451,10 @@ fun OneUiStickyTopBar(
             backdropState = backdropState,
             shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp),
             tintColor = palette.glassSticky,
-            topSheenColor = if (palette.isDark) Color(0x206EE7B7) else Color(0xB0FFFFFF),
+            topSheenColor = if (palette.isDark) Color(0x226EE7B7) else Color(0xB0FFFFFF),
             specularBorderColor = palette.glassBorder,
             borderColor = palette.glassBorder,
-            blurRadius = 24.dp,
-            saturation = if (palette.isDark) 1.45f else 1.65f,
+            blurRadius = 16.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -628,12 +605,6 @@ fun OneUiPrimaryButton(
                 scaleY = scale
                 alpha = if (enabled) 1f else 0.5f
             }
-            .shadow(
-                elevation = 8.dp,
-                shape = CircleShape,
-                ambientColor = palette.accentMintSoft,
-                spotColor = palette.accentMintSoft
-            )
             .clip(CircleShape)
             .background(
                 Brush.horizontalGradient(
@@ -937,23 +908,16 @@ fun FloatingAddPurchasePill(
             backdropState = backdropState,
             shape = CircleShape,
             tintColor = palette.glassNav,
-            topSheenColor = if (palette.isDark) Color(0x306EE7B7) else Color(0xC8FFFFFF),
+            topSheenColor = if (palette.isDark) Color(0x326EE7B7) else Color(0xC8FFFFFF),
             specularBorderColor = palette.glassSpecular,
             borderColor = palette.glassBorder,
-            blurRadius = 26.dp,
-            saturation = if (palette.isDark) 1.55f else 1.75f,
+            blurRadius = 16.dp,
             modifier = Modifier
                 .testTag("fab_add_purchase")
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
                 }
-                .shadow(
-                    elevation = if (palette.isDark) 16.dp else 10.dp,
-                    shape = CircleShape,
-                    ambientColor = Color.Black.copy(alpha = 0.45f),
-                    spotColor = Color.Black.copy(alpha = 0.45f)
-                )
         ) {
             Row(
                 modifier = Modifier
@@ -999,22 +963,15 @@ fun FloatingGlassBottomNav(
         backdropState = backdropState,
         shape = CircleShape,
         tintColor = palette.glassNav,
-        topSheenColor = if (palette.isDark) Color(0x2C6EE7B7) else Color(0xCCFFFFFF),
+        topSheenColor = if (palette.isDark) Color(0x2E6EE7B7) else Color(0xCCFFFFFF),
         specularBorderColor = palette.glassSpecular,
         borderColor = palette.glassBorder,
-        blurRadius = 26.dp,
-        saturation = if (palette.isDark) 1.55f else 1.75f,
+        blurRadius = 16.dp,
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .height(66.dp)
-            .shadow(
-                elevation = if (palette.isDark) 20.dp else 12.dp,
-                shape = CircleShape,
-                ambientColor = if (palette.isDark) Color.Black else Color(0x280E3E27),
-                spotColor = if (palette.isDark) Color.Black else Color(0x280E3E27)
-            )
     ) {
         BoxWithConstraints(
             modifier = Modifier
@@ -1022,18 +979,20 @@ fun FloatingGlassBottomNav(
                 .padding(5.dp)
         ) {
             val tabWidth = maxWidth / tabs.size
-            val pillOffset by animateDpAsState(
-                targetValue = tabWidth * selectedIndex,
-                animationSpec = OneUiMotion.SpringDp,
-                label = "navCapsuleOffset"
+            val pillFraction by animateFloatAsState(
+                targetValue = selectedIndex.toFloat(),
+                animationSpec = OneUiMotion.SpringFluid,
+                label = "navCapsuleFraction"
             )
 
-            // Sliding frosted mint capsule indicator
+            // Sliding frosted mint capsule indicator (pure GPU translationX, zero layout passes)
             Box(
                 modifier = Modifier
-                    .offset(x = pillOffset)
                     .width(tabWidth)
                     .fillMaxHeight()
+                    .graphicsLayer {
+                        translationX = tabWidth.toPx() * pillFraction
+                    }
                     .clip(CircleShape)
                     .background(palette.navPill)
                     .border(1.dp, palette.glassSpecular, CircleShape)
@@ -1150,9 +1109,7 @@ fun OneUiToastPill(
             topSheenColor = if (palette.isDark) Color(0x306EE7B7) else Color(0xCCFFFFFF),
             specularBorderColor = palette.glassSpecular,
             borderColor = palette.glassBorder,
-            blurRadius = 22.dp,
-            saturation = 1.5f,
-            modifier = Modifier.shadow(12.dp, CircleShape)
+            blurRadius = 16.dp
         ) {
             Box(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),

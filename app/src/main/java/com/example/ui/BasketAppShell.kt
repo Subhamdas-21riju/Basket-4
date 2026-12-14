@@ -16,6 +16,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalOverscrollConfiguration
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -26,7 +27,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -187,13 +187,24 @@ fun BasketAppShell(viewModel: BasketViewModel) {
         state.currentSubScreen ?: state.activeTab
     }
 
-    val scrollState = rememberScrollState()
-    LaunchedEffect(routeKey) {
-        scrollState.scrollTo(0)
+    // Separate scroll states per route so outgoing tabs never snap to 0 mid-transition!
+    val tabScrollStates = remember { BasketTab.entries.associateWith { ScrollState(0) } }
+    val subScrollStates = remember { mutableMapOf<BasketSubScreen, ScrollState>() }
+    val activeScrollState = remember(routeKey) {
+        when (routeKey) {
+            is BasketTab -> tabScrollStates.getValue(routeKey)
+            is BasketSubScreen -> subScrollStates.getOrPut(routeKey) { ScrollState(0) }
+            else -> ScrollState(0)
+        }
+    }
+    LaunchedEffect(state.backStack.size) {
+        // Prune scroll states for popped subscreens
+        val activeSubs = state.backStack.toSet()
+        subScrollStates.keys.retainAll(activeSubs)
     }
 
-    val showStickyBar by remember { derivedStateOf { scrollState.value > 72 } }
-    val fabCondensed by remember { derivedStateOf { scrollState.value > 110 } }
+    val showStickyBar by remember(activeScrollState) { derivedStateOf { activeScrollState.value > 72 } }
+    val fabCondensed by remember(activeScrollState) { derivedStateOf { activeScrollState.value > 110 } }
     val showFab = state.activeTab == BasketTab.HOME && state.currentSubScreen == null
 
     val stickyTitle = when (val sub = state.currentSubScreen) {
@@ -231,7 +242,7 @@ fun BasketAppShell(viewModel: BasketViewModel) {
     val elasticState = rememberOneUiElasticOverscrollState()
     val backdropState = rememberBackdropBlurState(
         invalidationTick = {
-            scrollState.value + dataVersion + (elasticState.offsetPx * 10f).toInt()
+            activeScrollState.value + dataVersion + (elasticState.offsetPx * 4f).toInt()
         }
     )
 
@@ -271,34 +282,41 @@ fun BasketAppShell(viewModel: BasketViewModel) {
                                 else -> targetState.tabIndex >= initialState.tabIndex
                             }
                             val slideSpring = spring<IntOffset>(
-                                dampingRatio = 0.80f,
-                                stiffness = 360f
+                                dampingRatio = 0.88f,
+                                stiffness = 620f
                             )
                             val enterOffset: (Int) -> Int = { fullWidth ->
-                                if (forward) (fullWidth * 0.24f).toInt() else -(fullWidth * 0.20f).toInt()
+                                if (forward) (fullWidth * 0.14f).toInt() else -(fullWidth * 0.12f).toInt()
                             }
                             val exitOffset: (Int) -> Int = { fullWidth ->
-                                if (forward) -(fullWidth * 0.12f).toInt() else (fullWidth * 0.24f).toInt()
+                                if (forward) -(fullWidth * 0.08f).toInt() else (fullWidth * 0.14f).toInt()
                             }
                             (slideInHorizontally(animationSpec = slideSpring, initialOffsetX = enterOffset) +
-                                fadeIn(tween(200)) +
+                                fadeIn(tween(120)) +
                                 scaleIn(
-                                    initialScale = 0.975f,
-                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 380f)
+                                    initialScale = 0.985f,
+                                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 620f)
                                 )) togetherWith (
-                                slideOutHorizontally(animationSpec = tween(180), targetOffsetX = exitOffset) +
-                                    fadeOut(tween(140))
+                                slideOutHorizontally(animationSpec = tween(110), targetOffsetX = exitOffset) +
+                                    fadeOut(tween(80))
                                 )
                         },
                         label = "oneUiScreenTransition",
                         modifier = Modifier.fillMaxSize()
                     ) { transitionTarget ->
                         val currentRoute = transitionTarget.route
+                        val targetScrollState = remember(currentRoute) {
+                            when (currentRoute) {
+                                is BasketTab -> tabScrollStates.getValue(currentRoute)
+                                is BasketSubScreen -> subScrollStates.getOrPut(currentRoute) { ScrollState(0) }
+                                else -> ScrollState(0)
+                            }
+                        }
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .oneUiElasticOverscroll(elasticState)
-                                .verticalScroll(scrollState)
+                                .verticalScroll(targetScrollState)
                                 .statusBarsPadding()
                                 .padding(horizontal = 16.dp)
                                 .padding(top = 10.dp)
@@ -308,7 +326,6 @@ fun BasketAppShell(viewModel: BasketViewModel) {
                             data = state.data,
                             onOpenCurrentMonth = { viewModel.pushScreen(BasketSubScreen.MonthDetail(LedgerMath.currentMonthKey())) },
                             onOpenPriceChanges = { viewModel.pushScreen(BasketSubScreen.PriceChangesAll) },
-                            onOpenShoppingCart = { viewModel.pushScreen(BasketSubScreen.ShoppingPlan) },
                             onOpenMonthsTab = { viewModel.selectTab(BasketTab.MONTHS) },
                             onOpenProductByName = { viewModel.openProductByName(it) },
                             onEditPurchase = { viewModel.openSheet(BasketSheet.PurchaseForm(existing = it)) }

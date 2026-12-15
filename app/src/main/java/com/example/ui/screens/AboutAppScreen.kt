@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AccountBalance
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Code
@@ -55,6 +54,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.model.BasketDataSnapshot
 import com.example.ui.components.BadgeTone
@@ -248,7 +248,7 @@ fun AboutAppScreen(
                             style = MaterialTheme.typography.headlineMedium,
                             color = palette.textPrimary
                         )
-                        OneUiBadge(text = "v1.0", tone = BadgeTone.MINT)
+                        OneUiBadge(text = "v${BuildConfig.VERSION_NAME}", tone = BadgeTone.MINT)
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(

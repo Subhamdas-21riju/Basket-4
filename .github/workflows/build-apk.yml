@@ -32,17 +32,29 @@ jobs:
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
           fi
 
+      - name: Restore fallback signing keystore cache
+        id: cache-keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.basket-ci-keystore
+          key: basket-fallback-keystore-v1
+
       - name: Prepare release signing keystore
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
-            else
-              keytool -genkey -v -keystore debug.keystore \
-                -storepass android -alias androiddebugkey -keypass android \
-                -keyalg RSA -keysize 2048 -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
-            fi
+          if [ -f debug.keystore.base64 ]; then
+            echo "Using repository debug.keystore.base64 for consistent signing."
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
+          elif [ -f ~/.basket-ci-keystore/debug.keystore ]; then
+            echo "Using cached CI signing keystore for consistent updates."
+            cp ~/.basket-ci-keystore/debug.keystore debug.keystore
+          elif [ ! -f debug.keystore ]; then
+            echo "Generating persistent CI signing keystore."
+            mkdir -p ~/.basket-ci-keystore
+            keytool -genkey -v -keystore debug.keystore \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            cp debug.keystore ~/.basket-ci-keystore/debug.keystore
           fi
           rm -f my-upload-key.jks
           keytool -importkeystore \
@@ -56,8 +68,11 @@ jobs:
           KEY_PASSWORD: android
         run: gradle :app:assembleRelease --no-daemon
 
-      - name: Prepare Basket.apk
-        run: cp app/build/outputs/apk/release/app-release.apk Basket.apk
+      - name: Prepare and verify Basket.apk
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk Basket.apk
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs Basket.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -69,10 +84,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          NOTES="Basket v1.1 (build #${GITHUB_RUN_NUMBER}). Tap Basket.apk below to download and install directly on your Android phone."
           if gh release view latest >/dev/null 2>&1; then
             gh release upload latest Basket.apk --clobber
+            gh release edit latest --notes "$NOTES"
           else
             gh release create latest Basket.apk \
               --title "Basket Android APK" \
-              --notes "Latest automatically built Basket APK. Tap Basket.apk below to download and install directly on your Android phone."
+              --notes "$NOTES"
           fi

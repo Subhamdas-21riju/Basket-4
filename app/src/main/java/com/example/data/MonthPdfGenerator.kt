@@ -18,14 +18,34 @@ object MonthPdfGenerator {
     private const val MARGIN_TOP = 38f
     private const val MARGIN_BOTTOM = 44f
 
-    fun generateMonthPdfBytes(monthKey: String, data: BasketDataSnapshot): ByteArray {
+    fun generateMonthPdfBytes(
+        monthKey: String,
+        data: BasketDataSnapshot,
+        storeIdFilter: String = ""
+    ): ByteArray {
         val sym = data.settings.currencySymbol
         val monthLabel = LedgerMath.formatMonthYear(monthKey)
-        val items = data.purchases
-            .filter { it.date.startsWith(monthKey) }
-            .sortedWith(compareByDescending<PurchaseEntity> { it.date }.thenByDescending { it.createdAt })
         val storeMap = data.stores.associateBy { it.id }
-        val balance = LedgerMath.computeMonthlyBalance(monthKey, data.purchases, data.payments)
+        val filterLabel = when (storeIdFilter) {
+            "" -> "All stores"
+            LedgerMath.CASH_ONLY_FILTER -> "Cash paid (No store)"
+            else -> storeMap[storeIdFilter]?.name ?: "All stores"
+        }
+        val items = data.purchases
+            .filter { p ->
+                p.date.startsWith(monthKey) && when (storeIdFilter) {
+                    "" -> true
+                    LedgerMath.CASH_ONLY_FILTER -> p.storeId.isBlank()
+                    else -> p.storeId == storeIdFilter
+                }
+            }
+            .sortedWith(compareByDescending<PurchaseEntity> { it.date }.thenByDescending { it.createdAt })
+        val balance = LedgerMath.computeMonthlyBalance(
+            monthKey = monthKey,
+            purchases = data.purchases,
+            payments = data.payments,
+            storeIdFilter = storeIdFilter.ifBlank { null }
+        )
 
         val doc = PdfDocument()
         try {
@@ -170,7 +190,7 @@ object MonthPdfGenerator {
                         dateRightPaint
                     )
                     canvas.drawText(
-                        "Monthly Household Purchase Statement · ${items.size} ${if (items.size == 1) "entry" else "entries"}",
+                        "Monthly Statement · $filterLabel · ${items.size} ${if (items.size == 1) "entry" else "entries"}",
                         MARGIN_H,
                         cursorY + 32f,
                         subtitlePaint
@@ -238,14 +258,14 @@ object MonthPdfGenerator {
                         if (rowOnPage % 2 == 1) {
                             canvas.drawRect(MARGIN_H, cursorY, MARGIN_H + contentWidth, cursorY + rowHeight, zebraPaint)
                         }
-                        val norm = LedgerMath.computeNormalizedUnitPrice(p.amount, p.quantity, p.unit, data.units)
-                        val storeName = storeMap[p.storeId]?.name ?: "—"
+                        val norm = LedgerMath.computeNormalizedUnitPrice(p, data.units)
+                        val storeName = storeMap[p.storeId]?.name ?: "Cash paid"
                         val baseY = cursorY + 14.5f
 
                         canvas.drawText(fitText(LedgerMath.formatShortDate(p.date), 64f, cellMutedPaint), colDate, baseY, cellMutedPaint)
                         canvas.drawText(fitText(p.productName, 156f, cellBoldPaint), colProduct, baseY, cellBoldPaint)
                         canvas.drawText(
-                            fitText("${LedgerMath.formatQuantity(p.quantity)} ${p.unit}", 58f, cellMutedPaint),
+                            fitText(LedgerMath.formatPurchaseQuantity(p), 58f, cellMutedPaint),
                             colQty,
                             baseY,
                             cellMutedPaint
@@ -270,7 +290,8 @@ object MonthPdfGenerator {
                         val totalTop = cursorY + 4f
                         val totalRect = RectF(MARGIN_H, totalTop, MARGIN_H + contentWidth, totalTop + 26f)
                         canvas.drawRoundRect(totalRect, 6f, 6f, headerBgPaint)
-                        canvas.drawText("TOTAL ($monthLabel)", colDate, totalTop + 16.5f, thPaint)
+                        val totalLabel = if (storeIdFilter.isBlank()) "TOTAL ($monthLabel)" else "TOTAL ($monthLabel · $filterLabel)"
+                        canvas.drawText(fitText(totalLabel, 380f, thPaint), colDate, totalTop + 16.5f, thPaint)
                         canvas.drawText(
                             LedgerMath.fmtMoney(balance.monthSpent, sym, forceDecimals = true),
                             colAmountRight,

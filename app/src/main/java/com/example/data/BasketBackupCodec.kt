@@ -36,6 +36,8 @@ object BasketBackupCodec {
                     put("storeId", p.storeId)
                     put("categoryId", p.categoryId)
                     put("createdAt", p.createdAt)
+                    if (p.netWeightValue != null) put("netWeightValue", p.netWeightValue)
+                    if (p.netWeightUnit.isNotBlank()) put("netWeightUnit", p.netWeightUnit)
                 })
             }
         })
@@ -156,6 +158,13 @@ object BasketBackupCodec {
             put("theme", snapshot.settings.themeMode.key)
             put("accentColor", snapshot.settings.accentColor.key)
             put("currencySymbol", snapshot.settings.currencySymbol)
+            put("githubProfile", snapshot.settings.githubProfile)
+            put("scaleUnits", JSONArray(snapshot.settings.scaleUnits))
+            put("customStoreCategories", JSONArray(snapshot.settings.customStoreCategories))
+            put("priceIncreaseRange", snapshot.settings.priceIncreaseRange.key)
+            put("homeSpendingTimeframe", snapshot.settings.homeSpendingTimeframe.key)
+            put("defaultDateMode", snapshot.settings.defaultDateMode.key)
+            put("lastPurchaseDate", snapshot.settings.lastPurchaseDate)
         })
         return root.toString(2)
     }
@@ -170,6 +179,9 @@ object BasketBackupCodec {
                 val name = o.optString("productName").trim()
                 val amount = o.optDouble("amount", 0.0)
                 if (name.isBlank() || amount <= 0.0) continue
+                val netWeight = if (o.has("netWeightValue") && !o.isNull("netWeightValue")) {
+                    o.optDouble("netWeightValue", 0.0).takeIf { it > 0.0 }
+                } else null
                 add(
                     PurchaseEntity(
                         id = o.optString("id").ifBlank { LedgerMath.uid("pur") },
@@ -180,7 +192,9 @@ object BasketBackupCodec {
                         date = o.optString("date").ifBlank { LedgerMath.todayIso() },
                         storeId = o.optString("storeId"),
                         categoryId = o.optString("categoryId"),
-                        createdAt = o.optLong("createdAt", System.currentTimeMillis() + i)
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis() + i),
+                        netWeightValue = netWeight,
+                        netWeightUnit = o.optString("netWeightUnit")
                     )
                 )
             }
@@ -373,10 +387,33 @@ object BasketBackupCodec {
         }.ifEmpty { defaultUnits() }
 
         val settingsObj = root.optJSONObject("settings")
+        val scaleUnitsList = settingsObj?.optJSONArray("scaleUnits")?.let { arr ->
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i).trim()
+                    if (v.isNotBlank()) add(v)
+                }
+            }
+        }
+        val customStoreCats = settingsObj?.optJSONArray("customStoreCategories")?.let { arr ->
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i).trim()
+                    if (v.isNotBlank()) add(v)
+                }
+            }
+        }
         val settings = AppSettings(
             themeMode = ThemeMode.fromKey(settingsObj?.optString("theme")),
             accentColor = AccentColor.fromKey(settingsObj?.optString("accentColor")),
-            currencySymbol = settingsObj?.optString("currencySymbol")?.takeIf { it.isNotBlank() } ?: "₹"
+            currencySymbol = settingsObj?.optString("currencySymbol")?.takeIf { it.isNotBlank() } ?: "₹",
+            githubProfile = settingsObj?.optString("githubProfile").orEmpty(),
+            scaleUnits = scaleUnitsList ?: com.example.data.model.defaultScaleUnits(),
+            customStoreCategories = customStoreCats ?: emptyList(),
+            priceIncreaseRange = com.example.data.model.PriceIncreaseRange.fromKey(settingsObj?.optString("priceIncreaseRange")),
+            homeSpendingTimeframe = com.example.data.model.HomeSpendingTimeframe.fromKey(settingsObj?.optString("homeSpendingTimeframe")),
+            defaultDateMode = com.example.data.model.DefaultDateMode.fromKey(settingsObj?.optString("defaultDateMode")),
+            lastPurchaseDate = settingsObj?.optString("lastPurchaseDate").orEmpty()
         )
 
         return BasketDataSnapshot(
@@ -401,16 +438,20 @@ object BasketBackupCodec {
         categories: List<CategoryEntity>,
         units: List<UnitEntity>
     ): String {
-        val header = "Date,Product,Quantity,Unit,Amount,UnitPrice,BaseUnit,Store,Category"
+        val header = "Date,Product,Quantity,Unit,NetWeight,Amount,UnitPrice,BaseUnit,Store,Category"
         val storeMap = stores.associateBy { it.id }
         val catMap = categories.associateBy { it.id }
         val rows = purchases.map { p ->
-            val norm = LedgerMath.computeNormalizedUnitPrice(p.amount, p.quantity, p.unit, units)
+            val norm = LedgerMath.computeNormalizedUnitPrice(p, units)
+            val netLabel = if (p.netWeightValue != null && p.netWeightValue > 0.0 && p.netWeightUnit.isNotBlank()) {
+                "${LedgerMath.formatQuantity(p.netWeightValue)} ${p.netWeightUnit}"
+            } else ""
             listOf(
                 p.date,
                 p.productName,
                 p.quantity.toString(),
                 p.unit,
+                netLabel,
                 p.amount.toString(),
                 norm.unitPrice.toString(),
                 norm.baseLabel,

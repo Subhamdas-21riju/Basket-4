@@ -1,5 +1,10 @@
 package com.example.ui.sheets
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,15 +32,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,10 +47,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,19 +60,25 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.model.BasketDataSnapshot
+import com.example.data.model.DefaultDateMode
 import com.example.domain.LedgerMath
 import com.example.ui.components.GlassListRow
 import com.example.ui.components.GlassSubCard
 import com.example.ui.components.OneUiDangerButton
 import com.example.ui.components.OneUiIconButton
+import com.example.ui.components.OneUiPickerField
+import com.example.ui.components.OneUiPickerOption
 import com.example.ui.components.OneUiPrimaryButton
 import com.example.ui.components.OneUiSecondaryButton
 import com.example.ui.components.OneUiTextField
 import com.example.ui.theme.BasketThemeTokens
 import com.example.viewmodel.BasketSheet
 import com.example.viewmodel.BasketViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -174,7 +179,7 @@ fun BasketSheetHost(
                     is BasketSheet.CategoryForm -> CategoryFormContent(sheet, viewModel)
                     is BasketSheet.CategoryHoldActions -> CategoryHoldContent(sheet, viewModel)
                     is BasketSheet.CategoryAddProducts -> CategoryAddProductsContent(sheet, data, viewModel)
-                    is BasketSheet.StoreForm -> StoreFormContent(sheet, viewModel)
+                    is BasketSheet.StoreForm -> StoreFormContent(sheet, data, viewModel)
                     is BasketSheet.StoreHoldActions -> StoreHoldContent(sheet, viewModel)
                     is BasketSheet.PaymentForm -> PaymentFormContent(sheet, data, viewModel)
                     is BasketSheet.ShoppingPlanForm -> ShoppingPlanFormContent(data, viewModel)
@@ -212,15 +217,43 @@ private fun PurchaseFormContent(
     val existing = sheet.existing
     val defaultUnit = data.units.firstOrNull()?.symbol ?: "Kg"
 
+    val scaleUnits = data.settings.scaleUnits
+    val allUnitChips = remember(data.units, scaleUnits) {
+        (data.units.map { it.symbol } + scaleUnits).distinctBy { it.lowercase() }
+    }
+    val measurementUnitOptions = remember(data.units, scaleUnits) {
+        val scaleLower = scaleUnits.map { it.lowercase() }.toSet()
+        val nonScale = data.units.filterNot { it.symbol.lowercase() in scaleLower }
+        val base = nonScale.ifEmpty { data.units }
+        base.map { OneUiPickerOption(it.symbol, "${it.symbol} (${it.name})") }
+    }
+
+    val initialDate = remember(sheet, data.settings.defaultDateMode, data.settings.lastPurchaseDate) {
+        when {
+            existing != null -> existing.date
+            sheet.presetDate.isNotBlank() -> sheet.presetDate
+            data.settings.defaultDateMode == DefaultDateMode.LAST_CHOSEN &&
+                data.settings.lastPurchaseDate.isNotBlank() -> data.settings.lastPurchaseDate
+            else -> LedgerMath.todayIso()
+        }
+    }
+
     var productName by remember(sheet) { mutableStateOf(existing?.productName ?: sheet.presetProductName) }
     var quantityText by remember(sheet) {
-        mutableStateOf(
-            LedgerMath.formatQuantity(existing?.quantity ?: sheet.presetQuantity)
-        )
+        mutableStateOf(LedgerMath.formatQuantity(existing?.quantity ?: sheet.presetQuantity))
     }
     var selectedUnit by remember(sheet) {
+        mutableStateOf(existing?.unit ?: sheet.presetUnit.ifBlank { defaultUnit })
+    }
+    var netWeightText by remember(sheet) {
+        mutableStateOf(existing?.netWeightValue?.let { LedgerMath.formatQuantity(it) } ?: "")
+    }
+    var netWeightUnit by remember(sheet) {
         mutableStateOf(
-            existing?.unit ?: sheet.presetUnit.ifBlank { defaultUnit }
+            existing?.netWeightUnit?.takeIf { it.isNotBlank() }
+                ?: measurementUnitOptions.find { it.id.equals("g", ignoreCase = true) }?.id
+                ?: measurementUnitOptions.firstOrNull()?.id
+                ?: "g"
         )
     }
     var amountText by remember(sheet) {
@@ -230,7 +263,7 @@ private fun PurchaseFormContent(
                 ?: ""
         )
     }
-    var dateText by remember(sheet) { mutableStateOf(existing?.date ?: LedgerMath.todayIso()) }
+    var dateText by remember(sheet) { mutableStateOf(initialDate) }
     val recentStoreId = remember(data.stores, data.settings.lastStoreId, data.purchases) {
         val validIds = data.stores.map { it.id }.toSet()
         val saved = data.settings.lastStoreId
@@ -254,6 +287,13 @@ private fun PurchaseFormContent(
     }
     var categoryId by remember(sheet) { mutableStateOf(existing?.categoryId ?: "") }
 
+    val isScaleUnitSelected = remember(selectedUnit, scaleUnits) {
+        scaleUnits.any { it.equals(selectedUnit.trim(), ignoreCase = true) }
+    }
+
+    val effectiveNetWeight = if (isScaleUnitSelected) netWeightText.toDoubleOrNull()?.takeIf { it > 0.0 } else null
+    val effectiveNetUnit = if (effectiveNetWeight != null) netWeightUnit else ""
+
     val suggestions = remember(productName, data.products) {
         val q = productName.trim().lowercase()
         if (q.isBlank()) data.products.take(6)
@@ -264,7 +304,9 @@ private fun PurchaseFormContent(
         amount = amountText.toDoubleOrNull() ?: 0.0,
         quantity = quantityText.toDoubleOrNull() ?: 0.0,
         unitSymbol = selectedUnit,
-        units = data.units
+        units = data.units,
+        netWeightValue = effectiveNetWeight,
+        netWeightUnit = effectiveNetUnit
     )
 
     OneUiTextField(
@@ -337,18 +379,18 @@ private fun PurchaseFormContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            data.units.forEach { u ->
-                val active = u.symbol.equals(selectedUnit, ignoreCase = true)
+            allUnitChips.forEach { symText ->
+                val active = symText.equals(selectedUnit, ignoreCase = true)
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(if (active) palette.accentMint else palette.bgInput)
                         .border(1.dp, if (active) palette.accentMint else palette.glassBorder, CircleShape)
-                        .clickable { selectedUnit = u.symbol }
+                        .clickable { selectedUnit = symText }
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        text = u.symbol,
+                        text = symText,
                         style = MaterialTheme.typography.labelMedium,
                         color = if (active) palette.onAccent else palette.textSecondary
                     )
@@ -363,6 +405,48 @@ private fun PurchaseFormContent(
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
                 Text("+", style = MaterialTheme.typography.labelMedium, color = palette.accentMint)
+            }
+        }
+    }
+
+    // Optional Net Weight / Volume row for Scale Units (packet, carton, lot, etc.)
+    AnimatedVisibility(
+        visible = isScaleUnitSelected,
+        enter = fadeIn() + expandVertically(),
+        exit = fadeOut() + shrinkVertically()
+    ) {
+        GlassSubCard(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "Net weight / volume per $selectedUnit (Optional)",
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                color = palette.textSecondary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OneUiTextField(
+                    value = netWeightText,
+                    onValueChange = { netWeightText = it },
+                    placeholder = "e.g. 500",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("input_purchase_net_weight")
+                )
+                Box(modifier = Modifier.weight(1f)) {
+                    OneUiPickerField(
+                        label = null,
+                        pickerTitle = "Net weight / volume unit",
+                        selectedId = netWeightUnit,
+                        selectedLabel = measurementUnitOptions.find { it.id.equals(netWeightUnit, ignoreCase = true) }?.id ?: netWeightUnit,
+                        options = measurementUnitOptions,
+                        onSelect = { netWeightUnit = it },
+                        modifier = Modifier.testTag("picker_net_weight_unit")
+                    )
+                }
             }
         }
     }
@@ -392,20 +476,26 @@ private fun PurchaseFormContent(
         modifier = Modifier.testTag("input_purchase_date")
     )
 
-    SheetDropdownField(
+    OneUiPickerField(
         label = "Brought from",
+        pickerTitle = "Brought from",
         trailingActionLabel = "+ Add store",
         onTrailingAction = { viewModel.openSheet(BasketSheet.StoreForm(returnToPurchase = true)) },
-        selectedLabel = data.stores.find { it.id == storeId }?.name ?: "Select store (optional)",
-        options = listOf("" to "None") + data.stores.map { it.id to it.name },
-        onSelect = { storeId = it }
+        selectedId = storeId,
+        selectedLabel = data.stores.find { it.id == storeId }?.name ?: "None",
+        options = listOf(OneUiPickerOption("", "None")) + data.stores.map { OneUiPickerOption(it.id, it.name, it.category) },
+        onSelect = { storeId = it },
+        modifier = Modifier.testTag("picker_purchase_store")
     )
 
-    SheetDropdownField(
+    OneUiPickerField(
         label = "Category (Optional)",
+        pickerTitle = "Select category",
+        selectedId = categoryId,
         selectedLabel = data.categories.find { it.id == categoryId }?.name ?: "Select category (optional)",
-        options = listOf("" to "None") + data.categories.map { it.id to it.name },
-        onSelect = { categoryId = it }
+        options = listOf(OneUiPickerOption("", "None")) + data.categories.map { OneUiPickerOption(it.id, it.name) },
+        onSelect = { categoryId = it },
+        modifier = Modifier.testTag("picker_purchase_category")
     )
 
     Spacer(modifier = Modifier.height(4.dp))
@@ -422,7 +512,9 @@ private fun PurchaseFormContent(
                 amount = amountText.toDoubleOrNull() ?: 0.0,
                 date = dateText,
                 storeId = storeId,
-                categoryId = categoryId
+                categoryId = categoryId,
+                netWeightValue = effectiveNetWeight,
+                netWeightUnit = effectiveNetUnit
             )
         }
     )
@@ -447,17 +539,30 @@ private fun ProductFormContent(
     var categoryId by remember(sheet) { mutableStateOf(existing?.categoryId ?: "") }
     var brand by remember(sheet) { mutableStateOf(existing?.brand ?: "") }
 
+    val unitOptions = remember(data.units, data.settings.scaleUnits) {
+        val base = data.units.map { OneUiPickerOption(it.symbol, "${it.symbol} (${it.name})") }
+        val existingSyms = data.units.map { it.symbol.lowercase() }.toSet()
+        val extraScale = data.settings.scaleUnits
+            .filterNot { it.lowercase() in existingSyms }
+            .map { OneUiPickerOption(it, it, "Scale unit") }
+        base + extraScale
+    }
+
     OneUiTextField(value = name, onValueChange = { name = it }, label = "Product name", placeholder = "e.g. Mustard oil")
-    SheetDropdownField(
+    OneUiPickerField(
         label = "Preferred unit",
-        selectedLabel = data.units.find { it.symbol == preferredUnit }?.let { "${it.symbol} (${it.name})" } ?: preferredUnit,
-        options = data.units.map { it.symbol to "${it.symbol} (${it.name})" },
+        pickerTitle = "Preferred unit",
+        selectedId = preferredUnit,
+        selectedLabel = unitOptions.find { it.id.equals(preferredUnit, ignoreCase = true) }?.label ?: preferredUnit,
+        options = unitOptions,
         onSelect = { preferredUnit = it }
     )
-    SheetDropdownField(
+    OneUiPickerField(
         label = "Category (Optional)",
+        pickerTitle = "Select category",
+        selectedId = categoryId,
         selectedLabel = data.categories.find { it.id == categoryId }?.name ?: "None",
-        options = listOf("" to "None") + data.categories.map { it.id to it.name },
+        options = listOf(OneUiPickerOption("", "None")) + data.categories.map { OneUiPickerOption(it.id, it.name) },
         onSelect = { categoryId = it }
     )
     OneUiTextField(value = brand, onValueChange = { brand = it }, label = "Brand (Optional)", placeholder = "Optional")
@@ -547,10 +652,12 @@ private fun CategoryAddProductsContent(
             modifier = Modifier.weight(1.3f)
         )
         Box(modifier = Modifier.weight(0.75f)) {
-            SheetDropdownField(
+            OneUiPickerField(
                 label = null,
+                pickerTitle = "Select unit",
+                selectedId = quickUnit,
                 selectedLabel = quickUnit,
-                options = data.units.map { it.symbol to it.symbol },
+                options = data.units.map { OneUiPickerOption(it.symbol, it.symbol, it.name) },
                 onSelect = { quickUnit = it }
             )
         }
@@ -603,20 +710,83 @@ private fun CategoryAddProductsContent(
 }
 
 @Composable
-private fun StoreFormContent(sheet: BasketSheet.StoreForm, viewModel: BasketViewModel) {
+private fun StoreFormContent(
+    sheet: BasketSheet.StoreForm,
+    data: BasketDataSnapshot,
+    viewModel: BasketViewModel
+) {
+    val palette = BasketThemeTokens.palette
     val existing = sheet.existing
-    val categories = listOf("Supermarket", "Online grocery", "E-commerce", "Grocery shop", "Wholesale", "Dairy & Bakery")
+    val categories = remember(data.settings.allStoreCategories, existing?.category) {
+        (data.settings.allStoreCategories + listOfNotNull(existing?.category?.takeIf { it.isNotBlank() }))
+            .distinctBy { it.lowercase() }
+    }
     var name by remember(sheet) { mutableStateOf(existing?.name ?: "") }
-    var category by remember(sheet) { mutableStateOf(existing?.category ?: "Supermarket") }
+    var category by remember(sheet) { mutableStateOf(existing?.category ?: (categories.firstOrNull() ?: "Supermarket")) }
     var note by remember(sheet) { mutableStateOf(existing?.note ?: "") }
+    var addingCategory by remember(sheet) { mutableStateOf(false) }
+    var newCategoryInput by remember(sheet) { mutableStateOf("") }
 
     OneUiTextField(value = name, onValueChange = { name = it }, label = "Store name", placeholder = "e.g. Reliance Smart, Local Kirana")
-    SheetDropdownField(
+
+    OneUiPickerField(
         label = "Store category",
+        pickerTitle = "Store category",
+        selectedId = category,
         selectedLabel = category,
-        options = categories.map { it to it },
-        onSelect = { category = it }
+        options = categories.map { OneUiPickerOption(it, it) },
+        onSelect = { category = it },
+        onAddNewClick = { addingCategory = !addingCategory },
+        addNewContentDescription = "Add store category",
+        modifier = Modifier.testTag("picker_store_category")
     )
+
+    AnimatedVisibility(
+        visible = addingCategory,
+        enter = fadeIn() + expandVertically(),
+        exit = fadeOut() + shrinkVertically()
+    ) {
+        GlassSubCard(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "New store category",
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                color = palette.textSecondary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OneUiTextField(
+                    value = newCategoryInput,
+                    onValueChange = { newCategoryInput = it },
+                    placeholder = "e.g. Pharmacy, Fruits & Veg",
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("input_new_store_category")
+                )
+                OneUiIconButton(
+                    icon = Icons.Rounded.Check,
+                    contentDescription = "Save store category",
+                    tint = palette.onAccent,
+                    containerColor = palette.accentMint,
+                    size = 48.dp,
+                    modifier = Modifier.testTag("save_new_store_category"),
+                    onClick = {
+                        val trimmed = newCategoryInput.trim()
+                        if (trimmed.isNotBlank()) {
+                            viewModel.addStoreCategory(trimmed)
+                            category = trimmed
+                            newCategoryInput = ""
+                            addingCategory = false
+                        }
+                    }
+                )
+            }
+        }
+    }
+
     OneUiTextField(value = note, onValueChange = { note = it }, label = "Note (Optional)", placeholder = "Add a note about this store...", singleLine = false, minLines = 3)
     OneUiPrimaryButton(
         text = if (existing != null) "Save changes" else "Save store",
@@ -729,10 +899,12 @@ private fun ShoppingPlanFormContent(data: BasketDataSnapshot, viewModel: BasketV
             modifier = Modifier.weight(1f)
         )
         Box(modifier = Modifier.weight(1f)) {
-            SheetDropdownField(
+            OneUiPickerField(
                 label = "Unit",
+                pickerTitle = "Select unit",
+                selectedId = unit,
                 selectedLabel = unit,
-                options = data.units.map { it.symbol to it.symbol },
+                options = data.units.map { OneUiPickerOption(it.symbol, it.symbol, it.name) },
                 onSelect = { unit = it }
             )
         }
@@ -803,16 +975,20 @@ private fun BudgetFormContent(
         placeholder = "8000",
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
     )
-    SheetDropdownField(
+    OneUiPickerField(
         label = "Category scope",
+        pickerTitle = "Category scope",
+        selectedId = categoryId,
         selectedLabel = data.categories.find { it.id == categoryId }?.name ?: "All household purchases",
-        options = listOf("" to "All household purchases") + data.categories.map { it.id to it.name },
+        options = listOf(OneUiPickerOption("", "All household purchases")) + data.categories.map { OneUiPickerOption(it.id, it.name) },
         onSelect = { categoryId = it }
     )
-    SheetDropdownField(
+    OneUiPickerField(
         label = "Budget period",
+        pickerTitle = "Budget period",
+        selectedId = period,
         selectedLabel = period,
-        options = listOf("Monthly" to "Monthly", "Weekly" to "Weekly"),
+        options = listOf(OneUiPickerOption("Monthly", "Monthly"), OneUiPickerOption("Weekly", "Weekly")),
         onSelect = { period = it }
     )
     OneUiPrimaryButton(
@@ -830,23 +1006,27 @@ private fun PriceWatchFormContent(data: BasketDataSnapshot, viewModel: BasketVie
     val palette = BasketThemeTokens.palette
     if (data.products.isEmpty()) {
         Text("No registered products yet", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-        Text("Add a product or log a purchase first, then add it to Price Watch.", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+        Text("Add a product or log a purchase first.", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
         OneUiPrimaryButton(text = "Add product", onClick = { viewModel.openSheet(BasketSheet.ProductForm()) })
         return
     }
     var productId by remember { mutableStateOf(data.products.first().id) }
     var storeId by remember { mutableStateOf("") }
 
-    SheetDropdownField(
+    OneUiPickerField(
         label = "Select product",
+        pickerTitle = "Select product",
+        selectedId = productId,
         selectedLabel = data.products.find { it.id == productId }?.name ?: "",
-        options = data.products.map { it.id to it.name },
+        options = data.products.map { OneUiPickerOption(it.id, it.name) },
         onSelect = { productId = it }
     )
-    SheetDropdownField(
+    OneUiPickerField(
         label = "Store (Optional)",
+        pickerTitle = "Select store",
+        selectedId = storeId,
         selectedLabel = data.stores.find { it.id == storeId }?.name ?: "Any store",
-        options = listOf("" to "Any store") + data.stores.map { it.id to it.name },
+        options = listOf(OneUiPickerOption("", "Any store")) + data.stores.map { OneUiPickerOption(it.id, it.name) },
         onSelect = { storeId = it }
     )
     OneUiPrimaryButton(
@@ -953,89 +1133,6 @@ private fun ClearDataContent(viewModel: BasketViewModel) {
         text = "Confirm & Clear All Data",
         onClick = { viewModel.clearAllData() }
     )
-}
-
-@Composable
-private fun SheetDropdownField(
-    label: String?,
-    selectedLabel: String,
-    options: List<Pair<String, String>>,
-    onSelect: (String) -> Unit,
-    trailingActionLabel: String? = null,
-    onTrailingAction: (() -> Unit)? = null
-) {
-    val palette = BasketThemeTokens.palette
-    var expanded by remember { mutableStateOf(false) }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        if (!label.isNullOrBlank()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 4.dp, end = 4.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = palette.textSecondary
-                )
-                if (!trailingActionLabel.isNullOrBlank() && onTrailingAction != null) {
-                    Text(
-                        text = trailingActionLabel,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                        color = palette.accentMint,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onTrailingAction)
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                    )
-                }
-            }
-        }
-
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(palette.bgInput)
-                    .border(1.dp, palette.glassBorder, RoundedCornerShape(18.dp))
-                    .clickable { expanded = true }
-                    .padding(horizontal = 15.dp, vertical = 15.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = selectedLabel,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = palette.textPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = palette.textSecondary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false }
-            ) {
-                options.forEach { (id, title) ->
-                    DropdownMenuItem(
-                        text = { Text(title, fontSize = 14.sp) },
-                        onClick = {
-                            onSelect(id)
-                            expanded = false
-                        }
-                    )
-                }
-            }
-        }
-    }
 }
 
 private fun isoDateToUtcMillis(iso: String): Long {

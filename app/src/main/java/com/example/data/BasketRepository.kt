@@ -3,12 +3,14 @@ package com.example.data
 import com.example.data.local.BasketDao
 import com.example.data.local.SettingsDataStore
 import com.example.data.model.AccentColor
-import com.example.data.model.AppSettings
 import com.example.data.model.BasketDataSnapshot
 import com.example.data.model.BudgetEntity
 import com.example.data.model.CategoryEntity
+import com.example.data.model.DefaultDateMode
+import com.example.data.model.HomeSpendingTimeframe
 import com.example.data.model.NoteEntity
 import com.example.data.model.PaymentEntity
+import com.example.data.model.PriceIncreaseRange
 import com.example.data.model.PriceWatchEntity
 import com.example.data.model.ProductEntity
 import com.example.data.model.PurchaseEntity
@@ -17,6 +19,7 @@ import com.example.data.model.ShoppingPlanEntity
 import com.example.data.model.StoreEntity
 import com.example.data.model.ThemeMode
 import com.example.data.model.UnitEntity
+import com.example.data.model.defaultScaleUnits
 import com.example.data.model.defaultUnits
 import com.example.domain.LedgerMath
 import kotlinx.coroutines.flow.Flow
@@ -109,6 +112,9 @@ class BasketRepository(
         if (purchase.storeId.isNotBlank()) {
             settingsStore.setLastStoreId(purchase.storeId)
         }
+        if (purchase.date.isNotBlank()) {
+            settingsStore.setLastPurchaseDate(purchase.date)
+        }
     }
 
     suspend fun deletePurchase(id: String) = dao.deletePurchase(id)
@@ -190,6 +196,20 @@ class BasketRepository(
 
     suspend fun setGithubProfile(profile: String) = settingsStore.setGithubProfile(profile)
 
+    suspend fun setScaleUnits(units: List<String>) = settingsStore.setScaleUnits(units)
+
+    suspend fun setCustomStoreCategories(categories: List<String>) =
+        settingsStore.setCustomStoreCategories(categories)
+
+    suspend fun setPriceIncreaseRange(range: PriceIncreaseRange) =
+        settingsStore.setPriceIncreaseRange(range)
+
+    suspend fun setHomeSpendingTimeframe(timeframe: HomeSpendingTimeframe) =
+        settingsStore.setHomeSpendingTimeframe(timeframe)
+
+    suspend fun setDefaultDateMode(mode: DefaultDateMode) =
+        settingsStore.setDefaultDateMode(mode)
+
     // Clear & Import
     suspend fun clearAllData() {
         dao.clearAllAndSeedUnits(defaultUnits())
@@ -197,6 +217,12 @@ class BasketRepository(
         settingsStore.setAccentColor(AccentColor.MINT)
         settingsStore.setCurrencySymbol("₹")
         settingsStore.setLastStoreId("")
+        settingsStore.setScaleUnits(defaultScaleUnits())
+        settingsStore.setCustomStoreCategories(emptyList())
+        settingsStore.setPriceIncreaseRange(PriceIncreaseRange.ONE_MONTH)
+        settingsStore.setHomeSpendingTimeframe(HomeSpendingTimeframe.CURRENT_MONTH)
+        settingsStore.setDefaultDateMode(DefaultDateMode.TODAY)
+        settingsStore.setLastPurchaseDate("")
     }
 
     suspend fun restoreSnapshot(snapshot: BasketDataSnapshot) {
@@ -216,6 +242,17 @@ class BasketRepository(
         settingsStore.setThemeMode(snapshot.settings.themeMode)
         settingsStore.setAccentColor(snapshot.settings.accentColor)
         settingsStore.setCurrencySymbol(snapshot.settings.currencySymbol)
+        settingsStore.setScaleUnits(snapshot.settings.scaleUnits)
+        settingsStore.setCustomStoreCategories(snapshot.settings.customStoreCategories)
+        settingsStore.setPriceIncreaseRange(snapshot.settings.priceIncreaseRange)
+        settingsStore.setHomeSpendingTimeframe(snapshot.settings.homeSpendingTimeframe)
+        settingsStore.setDefaultDateMode(snapshot.settings.defaultDateMode)
+        if (snapshot.settings.lastPurchaseDate.isNotBlank()) {
+            settingsStore.setLastPurchaseDate(snapshot.settings.lastPurchaseDate)
+        }
+        if (snapshot.settings.githubProfile.isNotBlank()) {
+            settingsStore.setGithubProfile(snapshot.settings.githubProfile)
+        }
     }
 
     suspend fun importCsvPurchases(purchases: List<PurchaseEntity>) {

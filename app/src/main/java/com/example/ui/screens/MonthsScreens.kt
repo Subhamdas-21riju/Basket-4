@@ -35,12 +35,13 @@ import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassListRow
 import com.example.ui.components.OneUiEmptyState
 import com.example.ui.components.OneUiHeader
+import com.example.ui.components.OneUiPickerOption
 import com.example.ui.components.OneUiSecondaryButton
 import com.example.ui.components.OneUiSectionHeader
+import com.example.ui.components.OneUiSelectorBar
 import com.example.ui.components.OneUiSubScreenNav
 import com.example.ui.components.OneUiTextField
 import com.example.ui.theme.BasketThemeTokens
-import kotlin.math.max
 
 @Composable
 fun MonthsTabScreen(
@@ -181,27 +182,80 @@ fun MonthDetailScreen(
     data: BasketDataSnapshot,
     searchQuery: String,
     onSearchChange: (String) -> Unit,
+    selectedStoreFilter: String,
+    onStoreFilterChange: (String) -> Unit,
     onBack: () -> Unit,
-    onExportMonthPdf: (String) -> Unit,
+    onExportMonthPdf: (String, String) -> Unit,
     onEditPurchase: (PurchaseEntity) -> Unit
 ) {
     val palette = BasketThemeTokens.palette
     val sym = data.settings.currencySymbol
-    val items = remember(data.purchases, monthKey) {
+    val storeMap = remember(data.stores) { data.stores.associateBy { it.id } }
+
+    val monthItems = remember(data.purchases, monthKey) {
         data.purchases
             .filter { it.date.startsWith(monthKey) }
             .sortedWith(compareByDescending<PurchaseEntity> { it.date }.thenByDescending { it.createdAt })
     }
-    val balance = remember(data.purchases, data.payments, monthKey) {
-        LedgerMath.computeMonthlyBalance(monthKey, data.purchases, data.payments)
+    val hasCashItems = remember(monthItems) { monthItems.any { it.storeId.isBlank() } }
+
+    val storeOptions = remember(data.stores, monthItems, hasCashItems) {
+        buildList {
+            add(OneUiPickerOption(id = "", label = "All stores", subtitle = "${monthItems.size} entries"))
+            data.stores.forEach { st ->
+                val count = monthItems.count { it.storeId == st.id }
+                add(
+                    OneUiPickerOption(
+                        id = st.id,
+                        label = st.name,
+                        subtitle = "$count ${if (count == 1) "entry" else "entries"} · ${st.category}"
+                    )
+                )
+            }
+            if (hasCashItems) {
+                val cashCount = monthItems.count { it.storeId.isBlank() }
+                add(
+                    OneUiPickerOption(
+                        id = LedgerMath.CASH_ONLY_FILTER,
+                        label = "Cash paid (No store)",
+                        subtitle = "$cashCount ${if (cashCount == 1) "entry" else "entries"}"
+                    )
+                )
+            }
+        }
+    }
+
+    val selectedStoreLabel = remember(selectedStoreFilter, storeMap) {
+        when (selectedStoreFilter) {
+            "" -> "All stores"
+            LedgerMath.CASH_ONLY_FILTER -> "Cash paid (No store)"
+            else -> storeMap[selectedStoreFilter]?.name ?: "All stores"
+        }
+    }
+
+    val storeFilteredItems = remember(monthItems, selectedStoreFilter) {
+        when (selectedStoreFilter) {
+            "" -> monthItems
+            LedgerMath.CASH_ONLY_FILTER -> monthItems.filter { it.storeId.isBlank() }
+            else -> monthItems.filter { it.storeId == selectedStoreFilter }
+        }
+    }
+
+    val balance = remember(data.purchases, data.payments, monthKey, selectedStoreFilter) {
+        LedgerMath.computeMonthlyBalance(
+            monthKey = monthKey,
+            purchases = data.purchases,
+            payments = data.payments,
+            storeIdFilter = selectedStoreFilter.ifBlank { null }
+        )
     }
     val total = balance.monthSpent
     val paid = balance.monthPaid
     val remaining = balance.remainingDue
 
-    val filtered = remember(items, searchQuery) {
+    val filtered = remember(storeFilteredItems, searchQuery) {
         val q = searchQuery.trim().lowercase()
-        if (q.isBlank()) items else items.filter { it.productName.lowercase().contains(q) }
+        if (q.isBlank()) storeFilteredItems else storeFilteredItems.filter { it.productName.lowercase().contains(q) }
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -209,21 +263,32 @@ fun MonthDetailScreen(
             onBack = onBack,
             trailing = {
                 OneUiSecondaryButton(
-                    text = "Export PDF",
+                    text = "Download PDF",
                     icon = Icons.Rounded.Download,
-                    onClick = { onExportMonthPdf(monthKey) }
+                    onClick = { onExportMonthPdf(monthKey, selectedStoreFilter) }
                 )
             }
         )
 
         OneUiHeader(
             title = LedgerMath.formatMonthYear(monthKey),
-            subtitle = "Monthly purchase register"
+            subtitle = if (selectedStoreFilter.isBlank()) "Monthly purchase register" else "$selectedStoreLabel · Monthly register"
         )
+
+        OneUiSelectorBar(
+            pickerTitle = "Filter by store",
+            selectedId = selectedStoreFilter,
+            selectedLabel = selectedStoreLabel,
+            options = storeOptions,
+            onSelect = onStoreFilterChange,
+            leadingLabel = "Store:"
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         GlassCard {
             Text(
-                text = "TOTAL PURCHASES",
+                text = if (selectedStoreFilter.isBlank()) "TOTAL PURCHASES" else "STORE PURCHASES · ${selectedStoreLabel.uppercase()}",
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                 color = palette.textSecondary
             )
@@ -288,18 +353,25 @@ fun MonthDetailScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        OneUiSectionHeader(title = "All products (${filtered.size})")
+        OneUiSectionHeader(title = "Purchases (${filtered.size})")
         GlassCard {
             if (filtered.isEmpty()) {
                 Text(
-                    text = "No matching purchases in this month.",
+                    text = "No matching purchases for this selection.",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary,
                     modifier = Modifier.padding(vertical = 12.dp)
                 )
             } else {
                 filtered.forEachIndexed { idx, p ->
-                    val norm = LedgerMath.computeNormalizedUnitPrice(p.amount, p.quantity, p.unit, data.units)
+                    val norm = LedgerMath.computeNormalizedUnitPrice(p, data.units)
+                    val storeName = storeMap[p.storeId]?.name
+                    val meta = buildString {
+                        append("${LedgerMath.formatPurchaseQuantity(p)} · ${LedgerMath.fmtMoney(norm.unitPrice, sym)}/${norm.baseLabel} · ${LedgerMath.formatShortDate(p.date)}")
+                        if (selectedStoreFilter.isBlank()) {
+                            append(if (!storeName.isNullOrBlank()) " · $storeName" else " · Cash")
+                        }
+                    }
                     GlassListRow(
                         showDivider = idx < filtered.lastIndex,
                         onClick = { onEditPurchase(p) }
@@ -311,7 +383,7 @@ fun MonthDetailScreen(
                                 color = palette.textPrimary
                             )
                             Text(
-                                text = "${LedgerMath.formatQuantity(p.quantity)} ${p.unit} · ${LedgerMath.fmtMoney(norm.unitPrice, sym)}/${norm.baseLabel} · ${LedgerMath.formatShortDate(p.date)}",
+                                text = meta,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.textSecondary
                             )

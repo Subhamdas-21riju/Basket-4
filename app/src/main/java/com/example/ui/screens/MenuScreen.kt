@@ -84,31 +84,30 @@ fun MenuTabScreen(
     val duesDesc = if (totalStoreDues > 0.005) {
         "${LedgerMath.fmtMoney(totalStoreDues, sym)} due across $dueStoreCount ${if (dueStoreCount == 1) "store" else "stores"}."
     } else if (data.stores.isEmpty()) {
-        "View store-wise remaining balances."
+        "Track store purchases, payments and dues."
     } else {
-        "All stores settled."
+        "All store dues settled."
     }
 
     val gridTiles = listOf(
         MenuTileItem(BasketSubScreen.Products, "Products", "Manage products and price history.", Icons.Rounded.Inventory2, palette.accentBlue, "menu_products"),
         MenuTileItem(BasketSubScreen.Categories, "Categories", "Group items and organize shelves.", Icons.Rounded.LocalOffer, palette.accentMint, "menu_categories"),
-        MenuTileItem(BasketSubScreen.Stores, "Stores", "Manage shops and retailers.", Icons.Rounded.Storefront, palette.accentRed, "menu_stores"),
-        MenuTileItem(BasketSubScreen.PaymentRecords, "Payment records", "Track payments, dues and advances.", Icons.Rounded.CurrencyRupee, palette.accentMint, "menu_payments"),
-        MenuTileItem(BasketSubScreen.Dues, "Dues", duesDesc, Icons.Rounded.AccountBalance, if (totalStoreDues > 0.005) palette.accentRed else palette.accentMint, "menu_dues", highlightDesc = totalStoreDues > 0.005),
+        MenuTileItem(BasketSubScreen.Stores, "Stores", "Yearly spend & month-wise drill-down.", Icons.Rounded.Storefront, palette.accentRed, "menu_stores"),
+        MenuTileItem(
+            BasketSubScreen.PaymentRecords,
+            "Payment records",
+            duesDesc,
+            Icons.Rounded.CurrencyRupee,
+            if (totalStoreDues > 0.005) palette.accentRed else palette.accentMint,
+            "menu_payments",
+            highlightDesc = totalStoreDues > 0.005
+        ),
         MenuTileItem(BasketSubScreen.ShoppingPlan, "Shopping Plan", cartDesc, Icons.Rounded.ShoppingBasket, palette.accentAmber, "menu_shopping_plan"),
         MenuTileItem(BasketSubScreen.Notes, "Notes", "Save lists, ideas and reminders.", Icons.Rounded.Description, palette.accentBlue, "menu_notes"),
         MenuTileItem(BasketSubScreen.Budgets, "Budgets", "Set monthly spending limits.", Icons.Rounded.AccountBalanceWallet, palette.accentRed, "menu_budgets"),
-        MenuTileItem(BasketSubScreen.PriceWatch, "Price Watch", "Monitor regular product prices.", Icons.AutoMirrored.Rounded.TrendingUp, palette.accentMint, "menu_price_watch"),
-        MenuTileItem(BasketSubScreen.Reminders, "Reminders", "Payment and shopping alerts.", Icons.Rounded.Notifications, palette.accentAmber, "menu_reminders")
-    )
-
-    val settingsTile = MenuTileItem(
-        BasketSubScreen.Settings,
-        "Settings",
-        "Appearance, accent colors, import, export and units.",
-        Icons.Rounded.Settings,
-        palette.accentPurple,
-        "menu_settings"
+        MenuTileItem(BasketSubScreen.PriceWatch, "Price Watch", "Search & track all product prices.", Icons.AutoMirrored.Rounded.TrendingUp, palette.accentMint, "menu_price_watch"),
+        MenuTileItem(BasketSubScreen.Reminders, "Reminders", "Payment and shopping alerts.", Icons.Rounded.Notifications, palette.accentAmber, "menu_reminders"),
+        MenuTileItem(BasketSubScreen.Settings, "Settings", "Themes, scale units, dates & backup.", Icons.Rounded.Settings, palette.accentPurple, "menu_settings")
     )
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -132,15 +131,6 @@ fun MenuTabScreen(
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
-
-        // Full-width Settings tile at bottom for balanced 2-column rhythm
-        MenuGridTileCard(
-            tile = settingsTile,
-            onClick = { onOpenSubScreen(settingsTile.screen) },
-            modifier = Modifier.fillMaxWidth(),
-            minHeight = 96.dp
-        )
-        Spacer(modifier = Modifier.height(12.dp))
     }
 }
 

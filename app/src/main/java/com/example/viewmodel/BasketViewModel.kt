@@ -11,8 +11,11 @@ import com.example.data.model.AccentColor
 import com.example.data.model.BasketDataSnapshot
 import com.example.data.model.BudgetEntity
 import com.example.data.model.CategoryEntity
+import com.example.data.model.DefaultDateMode
+import com.example.data.model.HomeSpendingTimeframe
 import com.example.data.model.NoteEntity
 import com.example.data.model.PaymentEntity
+import com.example.data.model.PriceIncreaseRange
 import com.example.data.model.PriceWatchEntity
 import com.example.data.model.ProductEntity
 import com.example.data.model.PurchaseEntity
@@ -49,6 +52,7 @@ sealed interface BasketSubScreen {
     data class CategoryDetail(val categoryId: String) : BasketSubScreen
     data object Stores : BasketSubScreen
     data class StoreDetail(val storeId: String) : BasketSubScreen
+    data class StoreMonthPurchases(val storeId: String, val monthKey: String) : BasketSubScreen
     data object PaymentRecords : BasketSubScreen
     data object Dues : BasketSubScreen
     data class StorePayments(val storeId: String) : BasketSubScreen
@@ -66,6 +70,7 @@ sealed interface BasketSheet {
     data class PurchaseForm(
         val existing: PurchaseEntity? = null,
         val presetStoreId: String = "",
+        val presetDate: String = "",
         val presetProductName: String = "",
         val presetQuantity: Double = 1.0,
         val presetUnit: String = "",
@@ -210,11 +215,15 @@ class BasketViewModel(application: Application) : AndroidViewModel(application) 
         amount: Double,
         date: String,
         storeId: String,
-        categoryId: String
+        categoryId: String,
+        netWeightValue: Double? = null,
+        netWeightUnit: String = ""
     ) {
         val cleanName = productName.trim()
         if (cleanName.isBlank() || amount <= 0.0 || quantity <= 0.0) return
         val existing = id?.let { target -> uiState.value.data.purchases.find { it.id == target } }
+        val cleanNetVal = netWeightValue?.takeIf { it > 0.0 }
+        val cleanNetUnit = if (cleanNetVal != null) netWeightUnit.trim() else ""
         val entity = PurchaseEntity(
             id = existing?.id ?: LedgerMath.uid("pur"),
             productName = cleanName,
@@ -224,7 +233,9 @@ class BasketViewModel(application: Application) : AndroidViewModel(application) 
             date = date.ifBlank { LedgerMath.todayIso() },
             storeId = storeId,
             categoryId = categoryId,
-            createdAt = existing?.createdAt ?: System.currentTimeMillis()
+            createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+            netWeightValue = cleanNetVal,
+            netWeightUnit = cleanNetUnit
         )
         viewModelScope.launch {
             repository.savePurchase(entity)
@@ -692,6 +703,62 @@ class BasketViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             repository.setGithubProfile(profile)
             showToast("GitHub profile saved")
+        }
+    }
+
+    fun addScaleUnit(rawUnit: String) {
+        val clean = rawUnit.trim()
+        if (clean.isBlank()) return
+        val current = uiState.value.data.settings.scaleUnits
+        if (current.any { it.equals(clean, ignoreCase = true) }) {
+            showToast("$clean already exists")
+            return
+        }
+        viewModelScope.launch {
+            repository.setScaleUnits(current + clean)
+            showToast("Added scale unit $clean")
+        }
+    }
+
+    fun removeScaleUnit(unit: String) {
+        val current = uiState.value.data.settings.scaleUnits
+        if (current.size <= 1) {
+            showToast("Keep at least one scale unit")
+            return
+        }
+        viewModelScope.launch {
+            repository.setScaleUnits(current.filterNot { it.equals(unit, ignoreCase = true) })
+            showToast("Removed $unit")
+        }
+    }
+
+    fun addStoreCategory(rawCategory: String) {
+        val clean = rawCategory.trim()
+        if (clean.isBlank()) return
+        val all = uiState.value.data.settings.allStoreCategories
+        if (all.any { it.equals(clean, ignoreCase = true) }) return
+        val currentCustom = uiState.value.data.settings.customStoreCategories
+        viewModelScope.launch {
+            repository.setCustomStoreCategories(currentCustom + clean)
+            showToast("Added store category $clean")
+        }
+    }
+
+    fun setPriceIncreaseRange(range: PriceIncreaseRange) {
+        viewModelScope.launch {
+            repository.setPriceIncreaseRange(range)
+        }
+    }
+
+    fun setHomeSpendingTimeframe(timeframe: HomeSpendingTimeframe) {
+        viewModelScope.launch {
+            repository.setHomeSpendingTimeframe(timeframe)
+        }
+    }
+
+    fun setDefaultDateMode(mode: DefaultDateMode) {
+        viewModelScope.launch {
+            repository.setDefaultDateMode(mode)
         }
     }
 

@@ -82,6 +82,7 @@ import com.example.ui.screens.RemindersScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ShoppingPlanScreen
 import com.example.ui.screens.StoreDetailScreen
+import com.example.ui.screens.StoreMonthPurchasesScreen
 import com.example.ui.screens.StorePaymentsDetailScreen
 import com.example.ui.screens.StoresScreen
 import com.example.ui.screens.UnitsScreen
@@ -94,6 +95,12 @@ import com.example.viewmodel.BasketViewModel
 private data class PendingExport(
     val content: String,
     val label: String
+)
+
+private data class PendingPdfExport(
+    val monthKey: String,
+    val storeIdFilter: String,
+    val fileName: String
 )
 
 private data class RouteTransitionKey(
@@ -110,7 +117,14 @@ fun BasketAppShell(viewModel: BasketViewModel) {
     val coroutineScope = rememberCoroutineScope()
 
     var pendingExport by remember { mutableStateOf<PendingExport?>(null) }
-    var pendingPdfMonthKey by remember { mutableStateOf<String?>(null) }
+    var pendingPdfExport by remember { mutableStateOf<PendingPdfExport?>(null) }
+    var monthDetailStoreFilter by remember { mutableStateOf("") }
+
+    LaunchedEffect(state.currentSubScreen) {
+        if (state.currentSubScreen is BasketSubScreen.MonthDetail) {
+            monthDetailStoreFilter = ""
+        }
+    }
 
     val jsonExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -149,26 +163,30 @@ fun BasketAppShell(viewModel: BasketViewModel) {
     val pdfExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf")
     ) { uri: Uri? ->
-        val monthKey = pendingPdfMonthKey
-        if (uri != null && monthKey != null) {
+        val exp = pendingPdfExport
+        if (uri != null && exp != null) {
             val snapshot = state.data
             coroutineScope.launch {
                 val result = runCatching {
                     withContext(Dispatchers.IO) {
-                        val bytes = MonthPdfGenerator.generateMonthPdfBytes(monthKey, snapshot)
+                        val bytes = MonthPdfGenerator.generateMonthPdfBytes(
+                            monthKey = exp.monthKey,
+                            data = snapshot,
+                            storeIdFilter = exp.storeIdFilter
+                        )
                         context.contentResolver.openOutputStream(uri)?.use { out ->
                             out.write(bytes)
                         } ?: error("Cannot open output stream")
                     }
                 }
                 if (result.isSuccess) {
-                    viewModel.showToast("Saved basket-$monthKey.pdf")
+                    viewModel.showToast("Saved ${exp.fileName}")
                 } else {
                     viewModel.showToast("PDF export failed")
                 }
             }
         }
-        pendingPdfMonthKey = null
+        pendingPdfExport = null
     }
 
     val importLauncher = rememberLauncherForActivityResult(
@@ -203,9 +221,19 @@ fun BasketAppShell(viewModel: BasketViewModel) {
         csvExportLauncher.launch(name)
     }
 
-    val triggerMonthPdfExport: (String) -> Unit = { monthKey ->
-        pendingPdfMonthKey = monthKey
-        pdfExportLauncher.launch("basket-$monthKey.pdf")
+    val triggerMonthPdfExport: (String, String) -> Unit = { monthKey, storeFilter ->
+        val suffix = when (storeFilter) {
+            "" -> ""
+            LedgerMath.CASH_ONLY_FILTER -> "-cash"
+            else -> {
+                val raw = state.data.stores.find { it.id == storeFilter }?.name.orEmpty()
+                val slug = raw.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+                if (slug.isNotBlank()) "-$slug" else ""
+            }
+        }
+        val fileName = "basket-$monthKey$suffix.pdf"
+        pendingPdfExport = PendingPdfExport(monthKey = monthKey, storeIdFilter = storeFilter, fileName = fileName)
+        pdfExportLauncher.launch(fileName)
     }
 
     val triggerImport = {
@@ -255,8 +283,11 @@ fun BasketAppShell(viewModel: BasketViewModel) {
         is BasketSubScreen.CategoryDetail -> state.data.categories.find { it.id == sub.categoryId }?.name ?: "Category"
         BasketSubScreen.Stores -> "Stores"
         is BasketSubScreen.StoreDetail -> state.data.stores.find { it.id == sub.storeId }?.name ?: "Store"
-        BasketSubScreen.PaymentRecords -> "Payment Records"
-        BasketSubScreen.Dues -> "Dues"
+        is BasketSubScreen.StoreMonthPurchases -> {
+            val stName = state.data.stores.find { it.id == sub.storeId }?.name ?: "Store"
+            "$stName · ${LedgerMath.formatShortMonthYear(sub.monthKey)}"
+        }
+        BasketSubScreen.PaymentRecords, BasketSubScreen.Dues -> "Payment Records"
         is BasketSubScreen.StorePayments -> state.data.stores.find { it.id == sub.storeId }?.name ?: "Store Payments"
         BasketSubScreen.ShoppingPlan -> "Shopping Plan"
         BasketSubScreen.Notes -> "Notes"
@@ -386,6 +417,8 @@ fun BasketAppShell(viewModel: BasketViewModel) {
                             data = state.data,
                             searchQuery = state.searchQuery,
                             onSearchChange = { viewModel.updateSearchQuery(it) },
+                            selectedStoreFilter = monthDetailStoreFilter,
+                            onStoreFilterChange = { monthDetailStoreFilter = it },
                             onBack = { viewModel.popScreen() },
                             onExportMonthPdf = triggerMonthPdfExport,
                             onEditPurchase = { viewModel.openSheet(BasketSheet.PurchaseForm(existing = it)) }
@@ -440,16 +473,27 @@ fun BasketAppShell(viewModel: BasketViewModel) {
                             onBack = { viewModel.popScreen() },
                             onEditStore = { viewModel.openSheet(BasketSheet.StoreForm(it)) },
                             onDeleteStore = { viewModel.deleteStore(it) },
-                            onEditPurchase = { viewModel.openSheet(BasketSheet.PurchaseForm(existing = it)) },
+                            onOpenStoreMonth = { sid, mk ->
+                                viewModel.pushScreen(BasketSubScreen.StoreMonthPurchases(sid, mk))
+                            },
                             onAddPurchaseForStore = { viewModel.openSheet(BasketSheet.PurchaseForm(presetStoreId = it)) }
                         )
-                        BasketSubScreen.PaymentRecords -> PaymentRecordsScreen(
+                        is BasketSubScreen.StoreMonthPurchases -> StoreMonthPurchasesScreen(
+                            storeId = currentRoute.storeId,
+                            monthKey = currentRoute.monthKey,
                             data = state.data,
                             onBack = { viewModel.popScreen() },
-                            onAddStore = { viewModel.openSheet(BasketSheet.StoreForm()) },
-                            onOpenStorePayments = { viewModel.pushScreen(BasketSubScreen.StorePayments(it)) }
+                            onEditPurchase = { viewModel.openSheet(BasketSheet.PurchaseForm(existing = it)) },
+                            onAddPurchaseForStoreMonth = { sid, mk ->
+                                viewModel.openSheet(
+                                    BasketSheet.PurchaseForm(
+                                        presetStoreId = sid,
+                                        presetDate = LedgerMath.defaultDateForMonth(mk)
+                                    )
+                                )
+                            }
                         )
-                        BasketSubScreen.Dues -> DuesScreen(
+                        BasketSubScreen.PaymentRecords, BasketSubScreen.Dues -> PaymentRecordsScreen(
                             data = state.data,
                             onBack = { viewModel.popScreen() },
                             onAddStore = { viewModel.openSheet(BasketSheet.StoreForm()) },
@@ -488,9 +532,10 @@ fun BasketAppShell(viewModel: BasketViewModel) {
                         )
                         BasketSubScreen.PriceWatch -> PriceWatchScreen(
                             data = state.data,
+                            searchQuery = state.searchQuery,
+                            onSearchChange = { viewModel.updateSearchQuery(it) },
                             onBack = { viewModel.popScreen() },
-                            onAddWatch = { viewModel.openSheet(BasketSheet.PriceWatchForm) },
-                            onDeleteWatch = { viewModel.deletePriceWatch(it) }
+                            onOpenProduct = { viewModel.pushScreen(BasketSubScreen.ProductDetail(it)) }
                         )
                         BasketSubScreen.Reminders -> RemindersScreen(
                             data = state.data,
@@ -505,6 +550,11 @@ fun BasketAppShell(viewModel: BasketViewModel) {
                             onBack = { viewModel.popScreen() },
                             onSetTheme = { viewModel.setThemeMode(it) },
                             onSetAccentColor = { viewModel.setAccentColor(it) },
+                            onSetHomeSpendingTimeframe = { viewModel.setHomeSpendingTimeframe(it) },
+                            onSetPriceIncreaseRange = { viewModel.setPriceIncreaseRange(it) },
+                            onAddScaleUnit = { viewModel.addScaleUnit(it) },
+                            onRemoveScaleUnit = { viewModel.removeScaleUnit(it) },
+                            onSetDefaultDateMode = { viewModel.setDefaultDateMode(it) },
                             onOpenExport = { viewModel.openSheet(BasketSheet.ExportOptions) },
                             onTriggerImport = triggerImport,
                             onOpenClearData = { viewModel.openSheet(BasketSheet.ClearDataConfirm) },
@@ -557,9 +607,9 @@ fun BasketAppShell(viewModel: BasketViewModel) {
                         when (val sub = state.currentSubScreen) {
                             is BasketSubScreen.MonthDetail -> OneUiIconButton(
                                 icon = Icons.Rounded.Download,
-                                contentDescription = "Export PDF",
+                                contentDescription = "Download PDF",
                                 size = 36.dp,
-                                onClick = { triggerMonthPdfExport(sub.monthKey) }
+                                onClick = { triggerMonthPdfExport(sub.monthKey, monthDetailStoreFilter) }
                             )
                             BasketSubScreen.Products -> OneUiIconButton(
                                 icon = Icons.Rounded.Add,
@@ -579,6 +629,19 @@ fun BasketAppShell(viewModel: BasketViewModel) {
                                 size = 36.dp,
                                 onClick = { viewModel.openSheet(BasketSheet.StoreForm()) }
                             )
+                            is BasketSubScreen.StoreMonthPurchases -> OneUiIconButton(
+                                icon = Icons.Rounded.Add,
+                                contentDescription = "Add purchase",
+                                size = 36.dp,
+                                onClick = {
+                                    viewModel.openSheet(
+                                        BasketSheet.PurchaseForm(
+                                            presetStoreId = sub.storeId,
+                                            presetDate = LedgerMath.defaultDateForMonth(sub.monthKey)
+                                        )
+                                    )
+                                }
+                            )
                             BasketSubScreen.ShoppingPlan -> OneUiIconButton(
                                 icon = Icons.Rounded.Add,
                                 contentDescription = "Add to shopping plan",
@@ -596,12 +659,6 @@ fun BasketAppShell(viewModel: BasketViewModel) {
                                 contentDescription = "Add budget",
                                 size = 36.dp,
                                 onClick = { viewModel.openSheet(BasketSheet.BudgetForm()) }
-                            )
-                            BasketSubScreen.PriceWatch -> OneUiIconButton(
-                                icon = Icons.Rounded.Add,
-                                contentDescription = "Add price watch",
-                                size = 36.dp,
-                                onClick = { viewModel.openSheet(BasketSheet.PriceWatchForm) }
                             )
                             BasketSubScreen.Reminders -> OneUiIconButton(
                                 icon = Icons.Rounded.Add,

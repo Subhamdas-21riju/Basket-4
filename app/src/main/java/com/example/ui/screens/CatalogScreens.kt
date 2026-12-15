@@ -209,7 +209,7 @@ fun ProductDetailScreen(
     val purchases = remember(prod.name, data.purchases) { LedgerMath.getProductPurchases(prod.name, data.purchases) }
     val comp = remember(prod.name, data.purchases, data.units) { LedgerMath.getProductUnitComparison(prod.name, data.purchases, data.units) }
     val unitPrices = remember(purchases, data.units) {
-        purchases.map { LedgerMath.computeNormalizedUnitPrice(it.amount, it.quantity, it.unit, data.units).unitPrice }
+        purchases.map { LedgerMath.computeNormalizedUnitPrice(it, data.units).unitPrice }
     }
     val avgUnit = if (unitPrices.isNotEmpty()) unitPrices.average() else 0.0
     val maxUnit = unitPrices.maxOrNull() ?: 0.0
@@ -288,12 +288,12 @@ fun ProductDetailScreen(
             } else {
                 val reversed = purchases.reversed()
                 reversed.forEachIndexed { idx, p ->
-                    val norm = LedgerMath.computeNormalizedUnitPrice(p.amount, p.quantity, p.unit, data.units)
+                    val norm = LedgerMath.computeNormalizedUnitPrice(p, data.units)
                     GlassListRow(showDivider = idx < reversed.lastIndex) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(LedgerMath.formatShortDate(p.date), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), color = palette.textPrimary)
                             Text(
-                                "${LedgerMath.formatQuantity(p.quantity)} ${p.unit} · ${LedgerMath.fmtMoney(norm.unitPrice, sym)}/${norm.baseLabel}",
+                                "${LedgerMath.formatPurchaseQuantity(p)} · ${LedgerMath.fmtMoney(norm.unitPrice, sym)}/${norm.baseLabel}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.textSecondary
                             )
@@ -498,7 +498,7 @@ fun StoresScreen(
 ) {
     val palette = BasketThemeTokens.palette
     val sym = data.settings.currencySymbol
-    val curYM = remember { LedgerMath.currentMonthKey() }
+    val curYear = remember { LedgerMath.currentYearKey() }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         OneUiSubScreenNav(
@@ -523,8 +523,8 @@ fun StoresScreen(
             Spacer(modifier = Modifier.height(12.dp))
         } else {
             data.stores.forEachIndexed { idx, st ->
-                val monthSpend = data.purchases
-                    .filter { it.storeId == st.id && it.date.startsWith(curYM) }
+                val yearSpend = data.purchases
+                    .filter { it.storeId == st.id && it.date.startsWith(curYear) }
                     .sumOf { it.amount }
                 GlassCard(
                     onClick = { onOpenStore(st.id) },
@@ -550,18 +550,30 @@ fun StoresScreen(
                                 Icon(Icons.Rounded.Storefront, contentDescription = null, tint = palette.accentMint, modifier = Modifier.size(20.dp))
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(st.name, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-                                Text(st.category, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                                Text(
+                                    text = st.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = st.category,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = if (monthSpend > 0) LedgerMath.fmtMoney(monthSpend, sym) else "—",
+                                    text = LedgerMath.fmtMoney(yearSpend, sym),
                                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                                     color = palette.textPrimary
                                 )
-                                Text("This month", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                                Text("This year", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                             }
                             if (data.stores.size > 1) {
                                 OneUiIconButton(
@@ -612,7 +624,7 @@ fun StoreDetailScreen(
     onBack: () -> Unit,
     onEditStore: (StoreEntity) -> Unit,
     onDeleteStore: (String) -> Unit,
-    onEditPurchase: (PurchaseEntity) -> Unit,
+    onOpenStoreMonth: (storeId: String, monthKey: String) -> Unit,
     onAddPurchaseForStore: (String) -> Unit
 ) {
     val palette = BasketThemeTokens.palette
@@ -629,14 +641,16 @@ fun StoreDetailScreen(
         }
         return
     }
-    val curYM = remember { LedgerMath.currentMonthKey() }
+    val curYear = remember { LedgerMath.currentYearKey() }
     val storePurchases = remember(data.purchases, st.id) {
         data.purchases
             .filter { it.storeId == st.id }
             .sortedWith(compareByDescending<PurchaseEntity> { it.date }.thenByDescending { it.createdAt })
     }
-    val monthPurchases = remember(storePurchases, curYM) { storePurchases.filter { it.date.startsWith(curYM) } }
-    val monthTotal = remember(monthPurchases) { monthPurchases.sumOf { it.amount } }
+    val yearPurchases = remember(storePurchases, curYear) { storePurchases.filter { it.date.startsWith(curYear) } }
+    val yearTotal = remember(yearPurchases) { yearPurchases.sumOf { it.amount } }
+    val allTimeTotal = remember(storePurchases) { storePurchases.sumOf { it.amount } }
+    val monthGroups = remember(storePurchases) { LedgerMath.groupPurchasesByMonth(storePurchases) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         OneUiSubScreenNav(
@@ -650,40 +664,73 @@ fun StoreDetailScreen(
 
         GlassCard {
             Text(
-                text = "TOTAL SPENDING · THIS MONTH",
+                text = "TOTAL SPENDING · $curYear",
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                 color = palette.textSecondary
             )
             Spacer(modifier = Modifier.height(6.dp))
-            Text(LedgerMath.fmtMoney(monthTotal, sym), style = MaterialTheme.typography.displayMedium, color = palette.textPrimary)
+            Text(LedgerMath.fmtMoney(yearTotal, sym), style = MaterialTheme.typography.displayMedium, color = palette.textPrimary)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Across ${monthPurchases.size} ${if (monthPurchases.size == 1) "purchase" else "purchases"}",
+                text = buildString {
+                    append("${yearPurchases.size} ${if (yearPurchases.size == 1) "purchase" else "purchases"} this year")
+                    if (allTimeTotal > yearTotal + 0.005) {
+                        append(" · All-time ${LedgerMath.fmtMoney(allTimeTotal, sym)}")
+                    }
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textSecondary
             )
         }
 
         Spacer(modifier = Modifier.height(14.dp))
-        OneUiSectionHeader(title = "Purchase history")
-        GlassCard {
-            if (storePurchases.isEmpty()) {
-                Text("No purchases logged from this store yet.", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-            } else {
-                storePurchases.forEachIndexed { idx, p ->
+        OneUiSectionHeader(
+            title = "Monthly spending (${monthGroups.size})",
+            trailingText = "Tap month to open"
+        )
+        if (monthGroups.isEmpty()) {
+            GlassCard {
+                OneUiEmptyState(
+                    icon = Icons.Rounded.Storefront,
+                    title = "No monthly purchases yet",
+                    subtitle = "Add your first purchase at ${st.name} to view month-by-month spending."
+                )
+            }
+        } else {
+            GlassCard {
+                monthGroups.forEachIndexed { idx, group ->
                     GlassListRow(
-                        showDivider = idx < storePurchases.lastIndex,
-                        onClick = { onEditPurchase(p) }
+                        showDivider = idx < monthGroups.lastIndex,
+                        onClick = { onOpenStoreMonth(st.id, group.monthKey) }
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(p.productName, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), color = palette.textPrimary)
                             Text(
-                                "${LedgerMath.formatQuantity(p.quantity)} ${p.unit} · ${LedgerMath.formatShortDate(p.date)}",
+                                text = LedgerMath.formatMonthYear(group.monthKey),
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "${group.items.size} ${if (group.items.size == 1) "purchase" else "purchases"}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.textSecondary
                             )
                         }
-                        Text(LedgerMath.fmtMoney(p.amount, sym), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), color = palette.textPrimary)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = LedgerMath.fmtMoney(group.total, sym),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = palette.textPrimary
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = "Open month",
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -709,5 +756,117 @@ fun StoreDetailScreen(
             icon = Icons.Rounded.Add,
             onClick = { onAddPurchaseForStore(st.id) }
         )
+    }
+}
+
+@Composable
+fun StoreMonthPurchasesScreen(
+    storeId: String,
+    monthKey: String,
+    data: BasketDataSnapshot,
+    onBack: () -> Unit,
+    onEditPurchase: (PurchaseEntity) -> Unit,
+    onAddPurchaseForStoreMonth: (storeId: String, monthKey: String) -> Unit
+) {
+    val palette = BasketThemeTokens.palette
+    val sym = data.settings.currencySymbol
+    val st = data.stores.find { it.id == storeId }
+    if (st == null) {
+        GlassCard {
+            OneUiEmptyState(
+                icon = Icons.Rounded.Storefront,
+                title = "Store not found",
+                subtitle = "This store may have been removed.",
+                action = { OneUiSecondaryButton(text = "Go Back", onClick = onBack) }
+            )
+        }
+        return
+    }
+
+    val items = remember(data.purchases, st.id, monthKey) {
+        data.purchases
+            .filter { it.storeId == st.id && it.date.startsWith(monthKey) }
+            .sortedWith(compareByDescending<PurchaseEntity> { it.date }.thenByDescending { it.createdAt })
+    }
+    val monthTotal = remember(items) { items.sumOf { it.amount } }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        OneUiSubScreenNav(
+            onBack = onBack,
+            trailing = {
+                OneUiIconButton(
+                    icon = Icons.Rounded.Add,
+                    contentDescription = "Add purchase for ${st.name} in ${LedgerMath.formatMonthYear(monthKey)}",
+                    tint = palette.onAccent,
+                    containerColor = palette.accentMint,
+                    onClick = { onAddPurchaseForStoreMonth(st.id, monthKey) }
+                )
+            }
+        )
+
+        OneUiHeader(
+            title = LedgerMath.formatMonthYear(monthKey),
+            subtitle = "${st.name} · Store purchases"
+        )
+
+        GlassCard {
+            Text(
+                text = "MONTHLY SPENDING · ${st.name.uppercase()}",
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                color = palette.textSecondary
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = LedgerMath.fmtMoney(monthTotal, sym),
+                style = MaterialTheme.typography.displayMedium,
+                color = palette.textPrimary
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "${items.size} ${if (items.size == 1) "purchase" else "purchases"} recorded",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        OneUiSectionHeader(title = "Purchases (${items.size})")
+
+        GlassCard {
+            if (items.isEmpty()) {
+                OneUiEmptyState(
+                    icon = Icons.Rounded.Storefront,
+                    title = "No purchases in ${LedgerMath.formatMonthYear(monthKey)}",
+                    subtitle = "Tap + in the top-right corner to add a purchase for ${st.name} in this month."
+                )
+            } else {
+                items.forEachIndexed { idx, p ->
+                    val norm = LedgerMath.computeNormalizedUnitPrice(p, data.units)
+                    GlassListRow(
+                        showDivider = idx < items.lastIndex,
+                        onClick = { onEditPurchase(p) }
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = p.productName,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "${LedgerMath.formatPurchaseQuantity(p)} · ${LedgerMath.fmtMoney(norm.unitPrice, sym)}/${norm.baseLabel} · ${LedgerMath.formatShortDate(p.date)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = LedgerMath.fmtMoney(p.amount, sym),
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                            color = palette.textPrimary
+                        )
+                    }
+                }
+            }
+        }
     }
 }

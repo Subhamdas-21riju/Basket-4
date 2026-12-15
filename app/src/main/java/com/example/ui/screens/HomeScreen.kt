@@ -58,12 +58,20 @@ fun HomeTabScreen(
     val monthPurchases = remember(data.purchases, curYM) {
         data.purchases.filter { it.date.startsWith(curYM) }
     }
-    val balance = remember(data.purchases, data.payments, curYM) {
-        LedgerMath.computeMonthlyBalance(curYM, data.purchases, data.payments)
+    val spendingSummary = remember(data.settings.homeSpendingTimeframe, data.purchases, data.payments) {
+        LedgerMath.computeHomeSpendingSummary(
+            timeframe = data.settings.homeSpendingTimeframe,
+            purchases = data.purchases,
+            payments = data.payments
+        )
     }
-    val totalSpent = balance.monthSpent
-    val amountPaid = balance.monthPaid
-    val remainingDue = balance.remainingDue
+    val priceIncreaseSummary = remember(data.purchases, data.units, data.settings.priceIncreaseRange) {
+        LedgerMath.computePriceIncreaseSummary(
+            purchases = data.purchases,
+            units = data.units,
+            range = data.settings.priceIncreaseRange
+        )
+    }
 
     val comparisons = remember(monthPurchases, data.purchases, data.units) {
         monthPurchases
@@ -72,7 +80,6 @@ fun HomeTabScreen(
             .map { name -> name to LedgerMath.getProductUnitComparison(name, data.purchases, data.units) }
             .filter { (_, comp) -> comp.hasHistory && abs(comp.diff) >= 0.01 }
     }
-    val priceIncreaseCount = comparisons.count { it.second.diff > 0 }
     val recentPurchases = remember(data.purchases) {
         data.purchases
             .sortedWith(compareByDescending<PurchaseEntity> { it.date }.thenByDescending { it.createdAt })
@@ -86,7 +93,7 @@ fun HomeTabScreen(
             subtitle = LedgerMath.formatLongDate(LedgerMath.todayIso())
         )
 
-        // Current Month Spending Card
+        // Top Spending Card (timeframe controlled exclusively from Settings)
         GlassCard(modifier = Modifier.testTag("home_spending_card")) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -94,15 +101,15 @@ fun HomeTabScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${LedgerMath.formatMonthYear(curYM)} spending",
+                    text = spendingSummary.title,
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                     color = palette.textSecondary
                 )
-                OneUiBadge(text = LedgerMath.formatMonthYear(curYM), tone = BadgeTone.NEUTRAL)
+                OneUiBadge(text = spendingSummary.badge, tone = BadgeTone.NEUTRAL)
             }
             Spacer(modifier = Modifier.height(8.dp))
             OneUiRollingText(
-                text = LedgerMath.fmtMoney(totalSpent, sym, forceDecimals = true),
+                text = LedgerMath.fmtMoney(spendingSummary.spent, sym, forceDecimals = true),
                 style = MaterialTheme.typography.displayLarge,
                 color = palette.textPrimary
             )
@@ -124,7 +131,7 @@ fun HomeTabScreen(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = LedgerMath.fmtMoney(amountPaid, sym),
+                        text = LedgerMath.fmtMoney(spendingSummary.paid, sym),
                         style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp),
                         color = palette.accentMint
                     )
@@ -137,23 +144,23 @@ fun HomeTabScreen(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = LedgerMath.fmtMoney(remainingDue, sym),
+                        text = LedgerMath.fmtMoney(spendingSummary.remainingDue, sym),
                         style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp),
-                        color = if (remainingDue > 0.0) palette.accentRed else palette.textSecondary
+                        color = if (spendingSummary.remainingDue > 0.0) palette.accentRed else palette.textSecondary
                     )
                 }
             }
-            if (balance.previousBalance > 0.005) {
+            if (spendingSummary.previousBalance > 0.005) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "Includes ${LedgerMath.fmtMoney(balance.previousBalance, sym)} carried forward from previous months",
+                    text = "Includes ${LedgerMath.fmtMoney(spendingSummary.previousBalance, sym)} carried forward from previous months",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.accentRed
                 )
-            } else if (balance.previousBalance < -0.005) {
+            } else if (spendingSummary.previousBalance < -0.005) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "Includes ${LedgerMath.fmtMoney(-balance.previousBalance, sym)} advance from previous months",
+                    text = "Includes ${LedgerMath.fmtMoney(-spendingSummary.previousBalance, sym)} advance from previous months",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.accentMint
                 )
@@ -163,7 +170,10 @@ fun HomeTabScreen(
         Spacer(modifier = Modifier.height(14.dp))
 
         // Quick Overview 2-Column Glass Cards
-        OneUiSectionHeader(title = "Quick overview", trailingText = "This month")
+        OneUiSectionHeader(
+            title = "Quick overview",
+            trailingText = data.settings.priceIncreaseRange.label
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -200,6 +210,7 @@ fun HomeTabScreen(
                     .testTag("home_overview_increases"),
                 onClick = onOpenPriceChanges
             ) {
+                val hasHike = priceIncreaseSummary.totalHikeAmount > 0.005
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
                     contentDescription = null,
@@ -208,13 +219,18 @@ fun HomeTabScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "$priceIncreaseCount",
+                    text = if (hasHike) {
+                        LedgerMath.fmtDelta(priceIncreaseSummary.totalHikeAmount, sym)
+                    } else {
+                        LedgerMath.fmtMoney(0.0, sym)
+                    },
                     style = MaterialTheme.typography.headlineLarge,
-                    color = palette.textPrimary
+                    color = if (hasHike) palette.accentRed else palette.textPrimary,
+                    maxLines = 1
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Price increases",
+                    text = "Price increase (${priceIncreaseSummary.increasedCount}/${priceIncreaseSummary.comparedCount})",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary
                 )
@@ -293,8 +309,8 @@ fun HomeTabScreen(
                 recentPurchases.forEachIndexed { idx, p ->
                     val storeName = storeMap[p.storeId]?.name
                     val meta = buildString {
-                        append("${LedgerMath.formatQuantity(p.quantity)} ${p.unit} · ${LedgerMath.formatShortDate(p.date)}")
-                        if (!storeName.isNullOrBlank()) append(" · $storeName")
+                        append("${LedgerMath.formatPurchaseQuantity(p)} · ${LedgerMath.formatShortDate(p.date)}")
+                        if (!storeName.isNullOrBlank()) append(" · $storeName") else append(" · Cash paid")
                     }
                     GlassListRow(
                         showDivider = idx < recentPurchases.lastIndex,

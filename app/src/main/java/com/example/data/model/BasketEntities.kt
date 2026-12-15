@@ -13,7 +13,9 @@ data class PurchaseEntity(
     val date: String,
     val storeId: String = "",
     val categoryId: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val netWeightValue: Double? = null,
+    val netWeightUnit: String = ""
 )
 
 @Entity(tableName = "products")
@@ -133,13 +135,65 @@ enum class AccentColor(val key: String, val label: String) {
     }
 }
 
+enum class PriceIncreaseRange(val key: String, val label: String) {
+    ONE_MONTH("1m", "1 Month"),
+    THREE_MONTHS("3m", "3 Months");
+
+    companion object {
+        fun fromKey(key: String?): PriceIncreaseRange = entries.find { it.key == key } ?: ONE_MONTH
+    }
+}
+
+enum class HomeSpendingTimeframe(val key: String, val label: String) {
+    CURRENT_MONTH("current_month", "Current month"),
+    PREVIOUS_MONTH("previous_month", "Previous month"),
+    THIS_QUARTER("this_quarter", "This quarter"),
+    THIS_YEAR("this_year", "This year");
+
+    companion object {
+        fun fromKey(key: String?): HomeSpendingTimeframe = entries.find { it.key == key } ?: CURRENT_MONTH
+    }
+}
+
+enum class DefaultDateMode(val key: String, val label: String) {
+    TODAY("today", "Today as default date"),
+    LAST_CHOSEN("last_chosen", "Last chosen date as default date");
+
+    companion object {
+        fun fromKey(key: String?): DefaultDateMode = entries.find { it.key == key } ?: TODAY
+    }
+}
+
+fun defaultScaleUnits(): List<String> = listOf("packet", "carton", "lot")
+
+fun defaultStoreCategories(): List<String> = listOf(
+    "Supermarket",
+    "Online grocery",
+    "E-commerce",
+    "Grocery shop",
+    "Wholesale",
+    "Dairy & Bakery"
+)
+
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val accentColor: AccentColor = AccentColor.MINT,
     val currencySymbol: String = "₹",
     val lastStoreId: String = "",
-    val githubProfile: String = ""
-)
+    val githubProfile: String = "",
+    val scaleUnits: List<String> = defaultScaleUnits(),
+    val customStoreCategories: List<String> = emptyList(),
+    val priceIncreaseRange: PriceIncreaseRange = PriceIncreaseRange.ONE_MONTH,
+    val homeSpendingTimeframe: HomeSpendingTimeframe = HomeSpendingTimeframe.CURRENT_MONTH,
+    val defaultDateMode: DefaultDateMode = DefaultDateMode.TODAY,
+    val lastPurchaseDate: String = ""
+) {
+    val allStoreCategories: List<String>
+        get() = (defaultStoreCategories() + customStoreCategories)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+}
 
 data class BasketDataSnapshot(
     val purchases: List<PurchaseEntity> = emptyList(),

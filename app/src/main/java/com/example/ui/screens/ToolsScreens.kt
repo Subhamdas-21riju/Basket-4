@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +29,8 @@ import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CurrencyRupee
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
@@ -34,6 +38,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ShoppingBasket
 import androidx.compose.material.icons.rounded.ShoppingCartCheckout
 import androidx.compose.material.icons.rounded.Storefront
@@ -44,7 +49,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,14 +68,20 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.model.AccentColor
 import com.example.data.model.BasketDataSnapshot
 import com.example.data.model.BudgetEntity
+import com.example.data.model.DefaultDateMode
+import com.example.data.model.HomeSpendingTimeframe
 import com.example.data.model.NoteEntity
 import com.example.data.model.PaymentEntity
+import com.example.data.model.PriceIncreaseRange
 import com.example.data.model.ReminderEntity
 import com.example.data.model.ShoppingPlanEntity
+import com.example.data.model.StoreEntity
 import com.example.data.model.ThemeMode
 import com.example.data.model.UnitEntity
 import com.example.domain.LedgerMath
@@ -81,30 +94,148 @@ import com.example.ui.components.OneUiEmptyState
 import com.example.ui.components.OneUiHeader
 import com.example.ui.components.OneUiIconButton
 import com.example.ui.components.OneUiMotion
+import com.example.ui.components.OneUiPickerField
+import com.example.ui.components.OneUiPickerOption
 import com.example.ui.components.OneUiPrimaryButton
 import com.example.ui.components.OneUiRollingText
 import com.example.ui.components.OneUiSecondaryButton
 import com.example.ui.components.OneUiSectionHeader
 import com.example.ui.components.OneUiSubScreenNav
+import com.example.ui.components.OneUiTextField
 import com.example.ui.theme.BasketThemeTokens
 import com.example.ui.theme.accentSwatchColor
+import kotlin.math.abs
+import kotlin.math.max
+
+private enum class PaymentLedgerFilter(val label: String) {
+    ALL("All"),
+    PENDING("Dues"),
+    SETTLED("Settled")
+}
+
+private data class StorePaymentLedgerRow(
+    val store: StoreEntity,
+    val totalPurchased: Double,
+    val totalPaid: Double,
+    val dueAmount: Double,
+    val advanceAmount: Double,
+    val paymentCount: Int
+)
 
 @Composable
 fun PaymentRecordsScreen(
     data: BasketDataSnapshot,
     onBack: () -> Unit,
     onAddStore: () -> Unit,
-    onOpenStorePayments: (String) -> Unit
+    onOpenStorePayments: (String) -> Unit,
+    onPayStoreDue: (String) -> Unit
 ) {
     val palette = BasketThemeTokens.palette
     val sym = data.settings.currencySymbol
+    var filter by remember { mutableStateOf(PaymentLedgerFilter.ALL) }
+
+    val storeRows = remember(data.stores, data.purchases, data.payments) {
+        data.stores.map { store ->
+            val purchased = data.purchases.filter { it.storeId == store.id }.sumOf { it.amount }
+            val pays = data.payments.filter { it.storeId == store.id }
+            val paid = pays.sumOf { it.amount }
+            val net = purchased - paid
+            StorePaymentLedgerRow(
+                store = store,
+                totalPurchased = purchased,
+                totalPaid = paid,
+                dueAmount = max(0.0, net),
+                advanceAmount = max(0.0, -net),
+                paymentCount = pays.size
+            )
+        }.sortedWith(
+            compareByDescending<StorePaymentLedgerRow> { it.dueAmount }
+                .thenByDescending { it.totalPurchased }
+                .thenBy { it.store.sortOrder }
+        )
+    }
+
+    val totalPendingDue = remember(storeRows) { storeRows.sumOf { it.dueAmount } }
+    val totalPurchased = remember(storeRows) { storeRows.sumOf { it.totalPurchased } }
+    val totalPaid = remember(storeRows) { storeRows.sumOf { it.totalPaid } }
+    val totalAdvance = remember(storeRows) { storeRows.sumOf { it.advanceAmount } }
+    val pendingStoreCount = remember(storeRows) { storeRows.count { it.dueAmount > 0.005 } }
+
+    val visibleRows = remember(storeRows, filter) {
+        when (filter) {
+            PaymentLedgerFilter.ALL -> storeRows
+            PaymentLedgerFilter.PENDING -> storeRows.filter { it.dueAmount > 0.005 }
+            PaymentLedgerFilter.SETTLED -> storeRows.filter { it.dueAmount <= 0.005 }
+        }
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         OneUiSubScreenNav(onBack = onBack)
         OneUiHeader(
             title = "Payment Records",
-            subtitle = "Store-wise paid Khata entries (kept separate from purchases)"
+            subtitle = "Store purchases, payments & remaining dues"
         )
+
+        GlassCard(modifier = Modifier.testTag("payment_records_summary_card")) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "TOTAL STORE DUES",
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                    color = palette.textSecondary
+                )
+                OneUiBadge(
+                    text = if (pendingStoreCount > 0) {
+                        "$pendingStoreCount ${if (pendingStoreCount == 1) "store" else "stores"} due"
+                    } else {
+                        "All settled"
+                    },
+                    tone = if (pendingStoreCount > 0) BadgeTone.RED else BadgeTone.MINT
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            OneUiRollingText(
+                text = LedgerMath.fmtMoney(totalPendingDue, sym, forceDecimals = true),
+                style = MaterialTheme.typography.displayMedium,
+                color = if (totalPendingDue > 0.005) palette.accentRed else palette.accentMint
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = palette.glassBorder, thickness = 1.dp)
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Total purchases", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = LedgerMath.fmtMoney(totalPurchased, sym),
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
+                        color = palette.textPrimary
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Total paid", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = LedgerMath.fmtMoney(totalPaid, sym),
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
+                        color = palette.accentMint
+                    )
+                }
+            }
+            if (totalAdvance > 0.005) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Advance credit at stores: ${LedgerMath.fmtMoney(totalAdvance, sym)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.accentMint
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
 
         if (data.stores.isEmpty()) {
             GlassCard {
@@ -116,45 +247,204 @@ fun PaymentRecordsScreen(
                 )
             }
         } else {
-            data.stores.forEach { st ->
-                val pays = data.payments.filter { it.storeId == st.id }
-                val totalPaid = pays.sumOf { it.amount }
-                GlassCard(onClick = { onOpenStorePayments(st.id) }) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(CircleShape)
+                    .background(palette.bgInput)
+                    .border(1.dp, palette.glassBorder, CircleShape)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                PaymentLedgerFilter.entries.forEach { option ->
+                    val active = filter == option
+                    val bg by animateColorAsState(
+                        targetValue = if (active) palette.accentMint else Color.Transparent,
+                        animationSpec = tween(180),
+                        label = "payFilter_${option.name}"
+                    )
+                    val count = when (option) {
+                        PaymentLedgerFilter.ALL -> storeRows.size
+                        PaymentLedgerFilter.PENDING -> pendingStoreCount
+                        PaymentLedgerFilter.SETTLED -> storeRows.size - pendingStoreCount
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("payment_filter_${option.name.lowercase()}")
+                            .clip(CircleShape)
+                            .background(bg)
+                            .clickable { filter = option }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${option.label} ($count)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (active) palette.onAccent else palette.textSecondary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            OneUiSectionHeader(
+                title = "Stores",
+                trailingText = "Tap store for all payments"
+            )
+
+            if (visibleRows.isEmpty()) {
+                GlassCard {
+                    OneUiEmptyState(
+                        icon = Icons.Rounded.CheckCircle,
+                        title = if (filter == PaymentLedgerFilter.PENDING) "No pending store dues" else "No settled stores yet",
+                        subtitle = if (filter == PaymentLedgerFilter.PENDING) {
+                            "Every store account is completely paid up."
+                        } else {
+                            "Stores appear here once their remaining balance reaches zero."
+                        }
+                    )
+                }
+            } else {
+                visibleRows.forEach { row ->
+                    val hasDue = row.dueAmount > 0.005
+                    val hasAdvance = row.advanceAmount > 0.005
+                    GlassCard(
+                        modifier = Modifier.testTag("payment_store_card_${row.store.id}"),
+                        onClick = { onOpenStorePayments(row.store.id) }
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(palette.accentMintSoft),
-                                contentAlignment = Alignment.Center
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Rounded.Storefront, contentDescription = null, tint = palette.accentMint, modifier = Modifier.size(20.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (hasDue) palette.accentRedSoft else palette.accentMintSoft),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Storefront,
+                                        contentDescription = null,
+                                        tint = if (hasDue) palette.accentRed else palette.accentMint,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = row.store.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = palette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${row.paymentCount} ${if (row.paymentCount == 1) "payment" else "payments"} · ${row.store.category}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
-                            Column {
-                                Text(st.name, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            OneUiBadge(
+                                text = when {
+                                    hasDue -> "Due"
+                                    hasAdvance -> "${LedgerMath.fmtMoney(row.advanceAmount, sym)} adv"
+                                    else -> "Settled"
+                                },
+                                tone = if (hasDue) BadgeTone.RED else BadgeTone.MINT
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(color = palette.glassBorder, thickness = 1.dp)
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Total Purchase", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    "${pays.size} ${if (pays.size == 1) "payment" else "payments"}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.textSecondary
+                                    text = LedgerMath.fmtMoney(row.totalPurchased, sym),
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Total Paid", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = LedgerMath.fmtMoney(row.totalPaid, sym),
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.accentMint,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.End
+                            ) {
+                                Text("Dues", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = LedgerMath.fmtMoney(row.dueAmount, sym),
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = if (hasDue) palette.accentRed else palette.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(LedgerMath.fmtMoney(totalPaid, sym), style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = palette.textSecondary)
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "All payments",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.accentMint
+                                )
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = palette.accentMint,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            if (hasDue) {
+                                OneUiSecondaryButton(
+                                    text = "Pay due",
+                                    icon = Icons.Rounded.CurrencyRupee,
+                                    onClick = { onPayStoreDue(row.store.id) },
+                                    modifier = Modifier
+                                        .height(36.dp)
+                                        .testTag("payment_pay_due_${row.store.id}")
+                                )
+                            }
                         }
                     }
+                    Spacer(modifier = Modifier.height(12.dp))
                 }
-                Spacer(modifier = Modifier.height(12.dp))
             }
         }
     }
@@ -623,82 +913,121 @@ fun BudgetsScreen(
 @Composable
 fun PriceWatchScreen(
     data: BasketDataSnapshot,
+    searchQuery: String,
+    onSearchChange: (String) -> Unit,
     onBack: () -> Unit,
-    onAddWatch: () -> Unit,
-    onDeleteWatch: (String) -> Unit
+    onOpenProduct: (String) -> Unit
 ) {
     val palette = BasketThemeTokens.palette
     val sym = data.settings.currencySymbol
+    val catMap = remember(data.categories) { data.categories.associateBy { it.id } }
+
+    val filteredProducts = remember(data.products, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        if (q.isBlank()) {
+            data.products
+        } else {
+            data.products.filter { prod ->
+                prod.name.lowercase().contains(q) || prod.brand.lowercase().contains(q)
+            }
+        }
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        OneUiSubScreenNav(
-            onBack = onBack,
-            trailing = { OneUiIconButton(icon = Icons.Rounded.Add, contentDescription = "Add price watch", onClick = onAddWatch) }
-        )
+        OneUiSubScreenNav(onBack = onBack)
         OneUiHeader(
             title = "Price Watch",
-            subtitle = "Track unit prices of products you buy regularly"
+            subtitle = "Automatic normalized unit-price monitor for all ${data.products.size} registered products"
         )
-        if (data.priceWatch.isEmpty()) {
+
+        OneUiTextField(
+            value = searchQuery,
+            onValueChange = onSearchChange,
+            placeholder = "Search registered products...",
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = palette.textSecondary
+                )
+            },
+            modifier = Modifier.testTag("price_watch_search_input")
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        if (filteredProducts.isEmpty()) {
             GlassCard {
                 OneUiEmptyState(
                     icon = Icons.AutoMirrored.Rounded.TrendingUp,
-                    title = "Price Watch is empty",
-                    subtitle = "Select products you buy regularly to monitor unit price drops and hikes automatically."
+                    title = if (data.products.isEmpty()) "No products registered yet" else "No matching products",
+                    subtitle = if (data.products.isEmpty()) {
+                        "Products you record in Add Purchase or Products will automatically appear here."
+                    } else {
+                        "Try a different search keyword."
+                    }
                 )
             }
         } else {
-            data.priceWatch.forEach { w ->
-                val prod = data.products.find { it.id == w.productId }
-                val name = prod?.name ?: w.productName.ifBlank { "Product" }
-                val st = data.stores.find { it.id == w.storeId }
-                var list = LedgerMath.getProductPurchases(name, data.purchases)
-                if (st != null) list = list.filter { it.storeId == st.id }
+            filteredProducts.forEach { prod ->
+                val comp = LedgerMath.getProductUnitComparison(prod.name, data.purchases, data.units)
+                val catName = catMap[prod.categoryId]?.name
 
-                var badgeText = "No purchases yet"
-                var badgeTone = BadgeTone.NEUTRAL
-                var prevText = "—"
-                var latText = "—"
+                val badgeText: String
+                val badgeTone: BadgeTone
+                val prevText: String
+                val latText: String
 
-                if (list.size == 1) {
-                    val n1 = LedgerMath.computeNormalizedUnitPrice(list[0].amount, list[0].quantity, list[0].unit, data.units)
-                    latText = "${LedgerMath.fmtMoney(n1.unitPrice, sym)}/${n1.baseLabel}"
+                if (comp.latestPurchase == null || comp.latest == null) {
+                    badgeText = "No purchases yet"
+                    badgeTone = BadgeTone.NEUTRAL
+                    prevText = "—"
+                    latText = "—"
+                } else if (!comp.hasHistory || comp.previous == null) {
                     badgeText = "Baseline recorded"
-                } else if (list.size >= 2) {
-                    val nLat = LedgerMath.computeNormalizedUnitPrice(list.last().amount, list.last().quantity, list.last().unit, data.units)
-                    val nPrev = LedgerMath.computeNormalizedUnitPrice(list[list.size - 2].amount, list[list.size - 2].quantity, list[list.size - 2].unit, data.units)
-                    prevText = "${LedgerMath.fmtMoney(nPrev.unitPrice, sym)}/${nPrev.baseLabel}"
-                    latText = "${LedgerMath.fmtMoney(nLat.unitPrice, sym)}/${nLat.baseLabel}"
-                    val diff = nLat.unitPrice - nPrev.unitPrice
+                    badgeTone = BadgeTone.NEUTRAL
+                    prevText = "—"
+                    latText = "${LedgerMath.fmtMoney(comp.latest, sym)}/${comp.baseLabel}"
+                } else {
+                    prevText = "${LedgerMath.fmtMoney(comp.previous, sym)}/${comp.baseLabel}"
+                    latText = "${LedgerMath.fmtMoney(comp.latest, sym)}/${comp.baseLabel}"
                     when {
-                        diff < -0.005 -> {
-                            badgeText = "Price lower"
+                        comp.diff < -0.005 -> {
+                            badgeText = "${LedgerMath.fmtDelta(comp.diff, sym)}/${comp.baseLabel}"
                             badgeTone = BadgeTone.MINT
                         }
-                        diff > 0.005 -> {
-                            badgeText = "Price higher"
+                        comp.diff > 0.005 -> {
+                            badgeText = "${LedgerMath.fmtDelta(comp.diff, sym)}/${comp.baseLabel}"
                             badgeTone = BadgeTone.RED
                         }
-                        else -> badgeText = "No change"
+                        else -> {
+                            badgeText = "No change"
+                            badgeTone = BadgeTone.NEUTRAL
+                        }
                     }
                 }
 
-                GlassCard {
+                GlassCard(onClick = { onOpenProduct(prod.id) }) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(name, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), color = palette.textPrimary)
-                            if (st != null) {
-                                Text(st.name, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                            Text(
+                                text = prod.name,
+                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val sub = listOfNotNull(catName, prod.brand.takeIf { it.isNotBlank() }).joinToString(" · ")
+                            if (sub.isNotBlank()) {
+                                Text(sub, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                             }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OneUiBadge(text = badgeText, tone = badgeTone)
-                            OneUiIconButton(icon = Icons.Rounded.DeleteOutline, contentDescription = "Remove", tint = palette.accentRed, size = 34.dp, onClick = { onDeleteWatch(w.id) })
-                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        OneUiBadge(text = badgeText, tone = badgeTone)
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(
@@ -820,12 +1149,18 @@ private fun ReminderCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     data: BasketDataSnapshot,
     onBack: () -> Unit,
     onSetTheme: (ThemeMode) -> Unit,
     onSetAccentColor: (AccentColor) -> Unit,
+    onSetHomeSpendingTimeframe: (HomeSpendingTimeframe) -> Unit,
+    onSetPriceIncreaseRange: (PriceIncreaseRange) -> Unit,
+    onAddScaleUnit: (String) -> Unit,
+    onRemoveScaleUnit: (String) -> Unit,
+    onSetDefaultDateMode: (DefaultDateMode) -> Unit,
     onOpenExport: () -> Unit,
     onTriggerImport: () -> Unit,
     onOpenClearData: () -> Unit,
@@ -837,12 +1172,13 @@ fun SettingsScreen(
     val haptic = LocalHapticFeedback.current
     val themeMode = data.settings.themeMode
     val selectedAccent = data.settings.accentColor
+    var showAddScaleUnitDialog by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         OneUiSubScreenNav(onBack = onBack)
         OneUiHeader(
             title = "Settings",
-            subtitle = "Appearance, accent colors and data management"
+            subtitle = "Appearance, home preferences, scale units and backup"
         )
 
         OneUiSectionHeader(title = "Preferences")
@@ -1126,6 +1462,78 @@ fun SettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(14.dp))
+        OneUiSectionHeader(title = "Home & Overview")
+        GlassCard {
+            val timeframeOptions = remember {
+                HomeSpendingTimeframe.entries.map {
+                    OneUiPickerOption(id = it.key, label = it.label)
+                }
+            }
+            OneUiPickerField(
+                label = "Home top spending panel timeframe",
+                pickerTitle = "Home spending timeframe",
+                selectedId = data.settings.homeSpendingTimeframe.key,
+                selectedLabel = data.settings.homeSpendingTimeframe.label,
+                options = timeframeOptions,
+                onSelect = { key ->
+                    onSetHomeSpendingTimeframe(HomeSpendingTimeframe.fromKey(key))
+                },
+                modifier = Modifier.testTag("settings_home_timeframe_picker")
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+            HorizontalDivider(color = palette.glassBorder, thickness = 1.dp)
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "Price Increase tile window",
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                color = palette.textPrimary
+            )
+            Text(
+                text = "Sum positive product price hikes over 1 month or 3 months",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(CircleShape)
+                    .background(palette.bgInput)
+                    .border(1.dp, palette.glassBorder, CircleShape)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                PriceIncreaseRange.entries.forEach { range ->
+                    val active = data.settings.priceIncreaseRange == range
+                    val bg by animateColorAsState(
+                        targetValue = if (active) palette.accentMint else Color.Transparent,
+                        animationSpec = tween(200),
+                        label = "priceRange_${range.key}"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_price_range_${range.key}")
+                            .clip(CircleShape)
+                            .background(bg)
+                            .clickable { onSetPriceIncreaseRange(range) }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = range.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (active) palette.onAccent else palette.textSecondary
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
         OneUiSectionHeader(title = "Data management")
         GlassCard {
             Row(
@@ -1159,6 +1567,146 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(14.dp))
         OneUiSectionHeader(title = "Customization")
         GlassCard {
+            // Scale Unit section with "+" button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Scale Unit",
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = "Container units (packet, carton, lot) that show optional net weight/volume",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                OneUiIconButton(
+                    icon = Icons.Rounded.Add,
+                    contentDescription = "Add scale unit",
+                    tint = palette.onAccent,
+                    containerColor = palette.accentMint,
+                    size = 38.dp,
+                    onClick = { showAddScaleUnitDialog = true },
+                    modifier = Modifier.testTag("settings_add_scale_unit_button")
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            if (data.settings.scaleUnits.isEmpty()) {
+                Text(
+                    text = "No scale units configured. Tap + to add one.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary
+                )
+            } else {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    data.settings.scaleUnits.forEach { su ->
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(palette.accentMintSoft)
+                                .border(1.dp, palette.accentMint.copy(alpha = 0.4f), CircleShape)
+                                .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = su,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.accentMint
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Remove $su",
+                                tint = palette.accentMint,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onRemoveScaleUnit(su) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            HorizontalDivider(color = palette.glassBorder, thickness = 1.dp)
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Default Date Option
+            Text(
+                text = "Default date",
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                color = palette.textPrimary
+            )
+            Text(
+                text = "Choose how the date field pre-fills in Add Purchase",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DefaultDateMode.entries.forEach { mode ->
+                    val active = data.settings.defaultDateMode == mode
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_default_date_${mode.key}")
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (active) palette.accentMintSoft else palette.bgInput)
+                            .border(
+                                width = if (active) 1.5.dp else 1.dp,
+                                color = if (active) palette.accentMint else palette.glassBorder,
+                                shape = RoundedCornerShape(16.dp)
+                            )
+                            .clickable { onSetDefaultDateMode(mode) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = mode.label,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (active) palette.accentMint else palette.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (active) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(palette.accentMint),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Selected",
+                                    tint = palette.onAccent,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = palette.glassBorder, thickness = 1.dp)
+
             GlassListRow(onClick = onOpenUnits) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Units & Measurements", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), color = palette.textPrimary)
@@ -1179,6 +1727,16 @@ fun SettingsScreen(
                 }
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = palette.textSecondary)
             }
+        }
+
+        if (showAddScaleUnitDialog) {
+            AddScaleUnitDialog(
+                onDismiss = { showAddScaleUnitDialog = false },
+                onSave = { newUnit ->
+                    onAddScaleUnit(newUnit)
+                    showAddScaleUnitDialog = false
+                }
+            )
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -1215,6 +1773,75 @@ fun SettingsScreen(
                     tint = palette.textSecondary
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun AddScaleUnitDialog(
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    val palette = BasketThemeTokens.palette
+    var text by remember { mutableStateOf("") }
+    val shape = RoundedCornerShape(28.dp)
+    val rimBrush = remember(palette) {
+        Brush.verticalGradient(listOf(palette.glassSpecular, palette.glassBorder))
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .clip(shape)
+                .background(palette.glassSheet)
+                .border(1.dp, rimBrush, shape)
+                .padding(18.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Add Scale Unit",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = palette.textPrimary
+                )
+                OneUiIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = "Close",
+                    size = 34.dp,
+                    onClick = onDismiss
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Add a container unit like packet, carton, lot, box, or bag.",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            OneUiTextField(
+                value = text,
+                onValueChange = { text = it },
+                label = "Scale unit name",
+                placeholder = "e.g., box, tray, sack",
+                modifier = Modifier.testTag("add_scale_unit_input")
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            OneUiPrimaryButton(
+                text = "Save Scale Unit",
+                onClick = {
+                    val clean = text.trim()
+                    if (clean.isNotBlank()) onSave(clean)
+                },
+                modifier = Modifier.testTag("save_scale_unit_button")
+            )
         }
     }
 }

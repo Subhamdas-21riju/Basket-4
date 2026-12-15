@@ -1,5 +1,6 @@
 package com.example.data
 
+import com.example.data.model.AccentColor
 import com.example.data.model.AppSettings
 import com.example.data.model.BasketDataSnapshot
 import com.example.data.model.BudgetEntity
@@ -153,6 +154,7 @@ object BasketBackupCodec {
         })
         root.put("settings", JSONObject().apply {
             put("theme", snapshot.settings.themeMode.key)
+            put("accentColor", snapshot.settings.accentColor.key)
             put("currencySymbol", snapshot.settings.currencySymbol)
         })
         return root.toString(2)
@@ -373,6 +375,7 @@ object BasketBackupCodec {
         val settingsObj = root.optJSONObject("settings")
         val settings = AppSettings(
             themeMode = ThemeMode.fromKey(settingsObj?.optString("theme")),
+            accentColor = AccentColor.fromKey(settingsObj?.optString("accentColor")),
             currencySymbol = settingsObj?.optString("currencySymbol")?.takeIf { it.isNotBlank() } ?: "₹"
         )
 

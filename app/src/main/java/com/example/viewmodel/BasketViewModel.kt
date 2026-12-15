@@ -7,6 +7,7 @@ import com.example.data.BasketBackupCodec
 import com.example.data.BasketRepository
 import com.example.data.local.BasketDatabase
 import com.example.data.local.SettingsDataStore
+import com.example.data.model.AccentColor
 import com.example.data.model.BasketDataSnapshot
 import com.example.data.model.BudgetEntity
 import com.example.data.model.CategoryEntity
@@ -49,6 +50,7 @@ sealed interface BasketSubScreen {
     data object Stores : BasketSubScreen
     data class StoreDetail(val storeId: String) : BasketSubScreen
     data object PaymentRecords : BasketSubScreen
+    data object Dues : BasketSubScreen
     data class StorePayments(val storeId: String) : BasketSubScreen
     data object ShoppingPlan : BasketSubScreen
     data object Notes : BasketSubScreen
@@ -676,6 +678,12 @@ class BasketViewModel(application: Application) : AndroidViewModel(application) 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             repository.setThemeMode(mode)
+        }
+    }
+
+    fun setAccentColor(accent: AccentColor) {
+        viewModelScope.launch {
+            repository.setAccentColor(accent)
         }
     }
 

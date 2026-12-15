@@ -50,7 +50,10 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            BasketTheme(themeMode = themeMode) {
+            BasketTheme(
+                themeMode = themeMode,
+                accentColor = state.data.settings.accentColor
+            ) {
                 BasketAppShell(viewModel = viewModel)
             }
         }

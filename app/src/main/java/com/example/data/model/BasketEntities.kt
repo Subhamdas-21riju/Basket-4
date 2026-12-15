@@ -119,8 +119,22 @@ enum class ThemeMode(val key: String) {
     }
 }
 
+enum class AccentColor(val key: String, val label: String) {
+    MINT("mint", "Mint"),
+    RED("red", "Red"),
+    YELLOW("yellow", "Yellow"),
+    BLUE("blue", "Blue"),
+    PURPLE("purple", "Purple"),
+    STONE_BEIGE("stone_beige", "Stone Beige");
+
+    companion object {
+        fun fromKey(key: String?): AccentColor = entries.find { it.key == key } ?: MINT
+    }
+}
+
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val accentColor: AccentColor = AccentColor.MINT,
     val currencySymbol: String = "₹"
 )
 

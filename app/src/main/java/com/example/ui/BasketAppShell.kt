@@ -62,6 +62,7 @@ import com.example.ui.screens.AnalysisTabScreen
 import com.example.ui.screens.BudgetsScreen
 import com.example.ui.screens.CategoriesScreen
 import com.example.ui.screens.CategoryDetailScreen
+import com.example.ui.screens.DuesScreen
 import com.example.ui.screens.HomeTabScreen
 import com.example.ui.screens.MenuTabScreen
 import com.example.ui.screens.MonthDetailScreen
@@ -223,6 +224,7 @@ fun BasketAppShell(viewModel: BasketViewModel) {
         BasketSubScreen.Stores -> "Stores"
         is BasketSubScreen.StoreDetail -> state.data.stores.find { it.id == sub.storeId }?.name ?: "Store"
         BasketSubScreen.PaymentRecords -> "Payment Records"
+        BasketSubScreen.Dues -> "Dues"
         is BasketSubScreen.StorePayments -> state.data.stores.find { it.id == sub.storeId }?.name ?: "Store Payments"
         BasketSubScreen.ShoppingPlan -> "Shopping Plan"
         BasketSubScreen.Notes -> "Notes"
@@ -414,6 +416,13 @@ fun BasketAppShell(viewModel: BasketViewModel) {
                             onAddStore = { viewModel.openSheet(BasketSheet.StoreForm()) },
                             onOpenStorePayments = { viewModel.pushScreen(BasketSubScreen.StorePayments(it)) }
                         )
+                        BasketSubScreen.Dues -> DuesScreen(
+                            data = state.data,
+                            onBack = { viewModel.popScreen() },
+                            onAddStore = { viewModel.openSheet(BasketSheet.StoreForm()) },
+                            onOpenStorePayments = { viewModel.pushScreen(BasketSubScreen.StorePayments(it)) },
+                            onPayStoreDue = { viewModel.openSheet(BasketSheet.PaymentForm(storeId = it)) }
+                        )
                         is BasketSubScreen.StorePayments -> StorePaymentsDetailScreen(
                             storeId = currentRoute.storeId,
                             data = state.data,
@@ -462,6 +471,7 @@ fun BasketAppShell(viewModel: BasketViewModel) {
                             data = state.data,
                             onBack = { viewModel.popScreen() },
                             onSetTheme = { viewModel.setThemeMode(it) },
+                            onSetAccentColor = { viewModel.setAccentColor(it) },
                             onOpenExport = { viewModel.openSheet(BasketSheet.ExportOptions) },
                             onTriggerImport = triggerImport,
                             onOpenClearData = { viewModel.openSheet(BasketSheet.ClearDataConfirm) },

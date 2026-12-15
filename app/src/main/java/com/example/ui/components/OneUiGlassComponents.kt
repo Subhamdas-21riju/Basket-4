@@ -625,7 +625,7 @@ fun OneUiPrimaryButton(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = Color.White,
+                tint = palette.onAccent,
                 modifier = Modifier.size(19.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -633,7 +633,7 @@ fun OneUiPrimaryButton(
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
-            color = Color.White
+            color = palette.onAccent
         )
     }
 }

@@ -2,6 +2,7 @@ package com.example.data
 
 import com.example.data.local.BasketDao
 import com.example.data.local.SettingsDataStore
+import com.example.data.model.AccentColor
 import com.example.data.model.AppSettings
 import com.example.data.model.BasketDataSnapshot
 import com.example.data.model.BudgetEntity
@@ -182,10 +183,13 @@ class BasketRepository(
     // Settings
     suspend fun setThemeMode(mode: ThemeMode) = settingsStore.setThemeMode(mode)
 
+    suspend fun setAccentColor(accent: AccentColor) = settingsStore.setAccentColor(accent)
+
     // Clear & Import
     suspend fun clearAllData() {
         dao.clearAllAndSeedUnits(defaultUnits())
         settingsStore.setThemeMode(ThemeMode.SYSTEM)
+        settingsStore.setAccentColor(AccentColor.MINT)
         settingsStore.setCurrencySymbol("₹")
     }
 
@@ -204,6 +208,7 @@ class BasketRepository(
             units = snapshot.units.ifEmpty { defaultUnits() }
         )
         settingsStore.setThemeMode(snapshot.settings.themeMode)
+        settingsStore.setAccentColor(snapshot.settings.accentColor)
         settingsStore.setCurrencySymbol(snapshot.settings.currencySymbol)
     }
 

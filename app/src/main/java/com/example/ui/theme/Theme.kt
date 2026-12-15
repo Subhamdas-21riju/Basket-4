@@ -7,8 +7,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import com.example.data.model.AccentColor
 import com.example.data.model.ThemeMode
 
 val LocalBasketPalette = staticCompositionLocalOf { DarkBasketPalette }
@@ -23,6 +25,7 @@ object BasketThemeTokens {
 @Composable
 fun BasketTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    accentColor: AccentColor = AccentColor.MINT,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -32,12 +35,14 @@ fun BasketTheme(
         ThemeMode.LIGHT -> false
     }
 
-    val palette = if (useDark) DarkBasketPalette else LightBasketPalette
+    val palette = remember(useDark, accentColor) {
+        basketPaletteFor(isDark = useDark, accent = accentColor)
+    }
 
     val colorScheme = if (useDark) {
         darkColorScheme(
             primary = palette.accentMint,
-            onPrimary = Color.White,
+            onPrimary = palette.onAccent,
             secondary = palette.accentMintStrong,
             background = palette.bgTop,
             onBackground = palette.textPrimary,
@@ -52,7 +57,7 @@ fun BasketTheme(
     } else {
         lightColorScheme(
             primary = palette.accentMint,
-            onPrimary = Color.White,
+            onPrimary = palette.onAccent,
             secondary = palette.accentMintStrong,
             background = palette.bgTop,
             onBackground = palette.textPrimary,

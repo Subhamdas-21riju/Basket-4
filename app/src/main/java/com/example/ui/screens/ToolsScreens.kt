@@ -49,6 +49,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -58,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.model.AccentColor
 import com.example.data.model.BasketDataSnapshot
 import com.example.data.model.BudgetEntity
 import com.example.data.model.NoteEntity
@@ -75,12 +79,14 @@ import com.example.ui.components.OneUiBadge
 import com.example.ui.components.OneUiEmptyState
 import com.example.ui.components.OneUiHeader
 import com.example.ui.components.OneUiIconButton
+import com.example.ui.components.OneUiMotion
 import com.example.ui.components.OneUiPrimaryButton
 import com.example.ui.components.OneUiRollingText
 import com.example.ui.components.OneUiSecondaryButton
 import com.example.ui.components.OneUiSectionHeader
 import com.example.ui.components.OneUiSubScreenNav
 import com.example.ui.theme.BasketThemeTokens
+import com.example.ui.theme.accentSwatchColor
 
 @Composable
 fun PaymentRecordsScreen(
@@ -818,6 +824,7 @@ fun SettingsScreen(
     data: BasketDataSnapshot,
     onBack: () -> Unit,
     onSetTheme: (ThemeMode) -> Unit,
+    onSetAccentColor: (AccentColor) -> Unit,
     onOpenExport: () -> Unit,
     onTriggerImport: () -> Unit,
     onOpenClearData: () -> Unit,
@@ -825,13 +832,15 @@ fun SettingsScreen(
     onOpenCategories: () -> Unit
 ) {
     val palette = BasketThemeTokens.palette
+    val haptic = LocalHapticFeedback.current
     val themeMode = data.settings.themeMode
+    val selectedAccent = data.settings.accentColor
 
     Column(modifier = Modifier.fillMaxWidth()) {
         OneUiSubScreenNav(onBack = onBack)
         OneUiHeader(
             title = "Settings",
-            subtitle = "Appearance, data management and customization"
+            subtitle = "Appearance, accent colors and data management"
         )
 
         OneUiSectionHeader(title = "Preferences")
@@ -864,6 +873,7 @@ fun SettingsScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
+                            .testTag("theme_mode_${mode.key}")
                             .clip(CircleShape)
                             .background(bg)
                             .clickable { onSetTheme(mode) }
@@ -873,9 +883,121 @@ fun SettingsScreen(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (active) Color.White else palette.textSecondary
+                            color = if (active) palette.onAccent else palette.textSecondary
                         )
                     }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            HorizontalDivider(color = palette.glassBorder, thickness = 1.dp)
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Accent Color Theme Picker
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Accent color",
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = "Change buttons, highlights, and glass glow",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+                }
+                OneUiBadge(text = selectedAccent.label, tone = BadgeTone.MINT)
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+
+            AccentColor.entries.chunked(3).forEachIndexed { rowIdx, rowAccents ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowAccents.forEach { accent ->
+                        val isSelected = selectedAccent == accent
+                        val swatch = accentSwatchColor(accent)
+                        val scale by animateFloatAsState(
+                            targetValue = if (isSelected) 1.02f else 1f,
+                            animationSpec = OneUiMotion.SpringSnappy,
+                            label = "accentScale_${accent.key}"
+                        )
+                        val pillBg by animateColorAsState(
+                            targetValue = if (isSelected) swatch.copy(alpha = if (palette.isDark) 0.22f else 0.16f) else palette.bgInput,
+                            animationSpec = tween(180),
+                            label = "accentBg_${accent.key}"
+                        )
+                        val pillBorder by animateColorAsState(
+                            targetValue = if (isSelected) swatch else palette.glassBorder,
+                            animationSpec = tween(180),
+                            label = "accentBorder_${accent.key}"
+                        )
+                        val checkTint = if (accent == AccentColor.YELLOW || accent == AccentColor.STONE_BEIGE) {
+                            Color(0xFF1A1610)
+                        } else {
+                            Color.White
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("accent_color_${accent.key}")
+                                .graphicsLayer {
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(pillBg)
+                                .border(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = pillBorder,
+                                    shape = RoundedCornerShape(16.dp)
+                                )
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSetAccentColor(accent)
+                                }
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(swatch)
+                                    .border(1.5.dp, Color.White.copy(alpha = 0.5f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Selected",
+                                        tint = checkTint,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = accent.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                                ),
+                                color = if (isSelected) palette.textPrimary else palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                if (rowIdx == 0) {
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
             }
 

@@ -180,7 +180,7 @@ data class AppSettings(
     val accentColor: AccentColor = AccentColor.MINT,
     val currencySymbol: String = "₹",
     val lastStoreId: String = "",
-    val githubProfile: String = "",
+    val githubProfile: String = "https://github.com/Subhamdas-21riju",
     val scaleUnits: List<String> = defaultScaleUnits(),
     val customStoreCategories: List<String> = emptyList(),
     val priceIncreaseRange: PriceIncreaseRange = PriceIncreaseRange.ONE_MONTH,

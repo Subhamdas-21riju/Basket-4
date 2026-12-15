@@ -28,11 +28,13 @@ import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.CurrencyRupee
-import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ShoppingBasket
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -61,13 +63,14 @@ import com.example.ui.components.BadgeTone
 import com.example.ui.components.GlassCard
 import com.example.ui.components.OneUiBadge
 import com.example.ui.components.OneUiHeader
-import com.example.ui.components.OneUiIconButton
-import com.example.ui.components.OneUiPrimaryButton
 import com.example.ui.components.OneUiSecondaryButton
 import com.example.ui.components.OneUiSectionHeader
 import com.example.ui.components.OneUiSubScreenNav
-import com.example.ui.components.OneUiTextField
 import com.example.ui.theme.BasketThemeTokens
+
+private const val DEVELOPER_NAME = "Subham Das"
+private const val DEVELOPER_GITHUB_URL = "https://github.com/Subhamdas-21riju"
+private const val DEVELOPER_GITHUB_DISPLAY = "github.com/Subhamdas-21riju"
 
 private enum class AboutSectionTab(val label: String) {
     FEATURES("All Features"),
@@ -86,92 +89,84 @@ private data class ManualStepItem(
     val details: String
 )
 
-private fun normalizeGithubUrl(raw: String): String {
-    val trimmed = raw.trim()
-    if (trimmed.isBlank()) return ""
-    return when {
-        trimmed.startsWith("http://", ignoreCase = true) ||
-            trimmed.startsWith("https://", ignoreCase = true) -> trimmed
-        trimmed.startsWith("github.com/", ignoreCase = true) -> "https://$trimmed"
-        else -> "https://github.com/${trimmed.removePrefix("@")}"
-    }
-}
-
-private fun formatGithubDisplay(raw: String): String {
-    val trimmed = raw.trim()
-    if (trimmed.isBlank()) return "Not linked yet"
-    return trimmed
-        .removePrefix("https://")
-        .removePrefix("http://")
-        .removePrefix("www.")
-        .trimEnd('/')
-}
-
 @Composable
 fun AboutAppScreen(
     data: BasketDataSnapshot,
     onBack: () -> Unit,
-    onSaveGithubProfile: (String) -> Unit
+    @Suppress("UNUSED_PARAMETER") onSaveGithubProfile: (String) -> Unit
 ) {
     val palette = BasketThemeTokens.palette
     val context = LocalContext.current
     var activeTab by remember { mutableStateOf(AboutSectionTab.FEATURES) }
 
-    val savedGithub = data.settings.githubProfile
-    var editingGithub by remember { mutableStateOf(false) }
-    var githubInput by remember(savedGithub) { mutableStateOf(savedGithub) }
+    val openDeveloperGithub = {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DEVELOPER_GITHUB_URL)))
+        }
+        Unit
+    }
 
     val features = remember {
         listOf(
             FeatureGuideItem(
-                Icons.Rounded.CurrencyRupee,
-                "Monthly Ledger & Carried-Forward Balance",
-                "Tracks your monthly spending, recorded payments, and automatically carries unpaid balances or advance credits into the next month."
+                Icons.Rounded.Straighten,
+                "Scale Units & Net Weight/Volume Tracking",
+                "Create custom scale/container units (packet, carton, lot, etc.) under Settings → Customization → Scale Unit. Selecting a scale unit in Add Purchase reveals an optional net weight/volume input and unit selector (Kg, g, Lit, ml, piece, etc.) to accurately normalize unit prices across different package sizes."
             ),
             FeatureGuideItem(
-                Icons.Rounded.Straighten,
-                "Smart Unit-Price Comparison",
-                "Normalizes Kg, g, Lit, ml, dozen, sachet, piece, pack, or custom units to show exact ₹ price increases or drops across purchases."
+                Icons.Rounded.CurrencyRupee,
+                "Monthly Ledger, Cash Paid & Carried-Forward Balance",
+                "Tracks monthly spending, recorded payments, and carries unpaid store balances or advance credits into the next month. Purchases logged without selecting a store automatically count as Cash Paid with zero due."
+            ),
+            FeatureGuideItem(
+                Icons.Rounded.DashboardCustomize,
+                "Customizable Home Spending & Red Price Increase Tile",
+                "Choose the Home top spending panel timeframe exclusively in Settings (Current month, Previous month, This quarter, or This year). The Quick Overview Price Increase tile sums only positive price hikes in red (e.g., +₹27) with the compared count ratio (such as 2/3) over 1 Month or 3 Months."
             ),
             FeatureGuideItem(
                 Icons.Rounded.AccountBalance,
-                "Store-Wise Dues & Khata Records",
-                "Dedicated Dues screen with All, Pending, and Settled filters, billed vs. paid breakdown per shop, and one-tap Pay due."
+                "Combined Payment Records & Store Dues",
+                "Payment Records and Dues are unified in one screen displaying each store's Total Purchase, Total Paid, and Dues with All, Dues, and Settled filters, quick Pay due, and each store's individual All payments history."
             ),
             FeatureGuideItem(
-                Icons.Rounded.CalendarMonth,
-                "Fast Add Purchase with Calendar",
-                "Pop-up calendar date picker, live unit-rate preview, product autocomplete, and automatic selection of your most recently chosen store."
+                Icons.Rounded.Storefront,
+                "Stores Yearly Spend, Custom Categories & Monthly Drill-Down",
+                "View every store's total spending for this year at a glance. Tap a store to browse month-by-month totals, tap a month to see its purchases, and tap + in the top-right corner to add a purchase directly for that store and month. Add custom Store Categories anytime using the + button when adding or editing a store."
             ),
             FeatureGuideItem(
                 Icons.Rounded.PictureAsPdf,
-                "Monthly PDF Statement Export",
-                "Open any month and tap Export PDF in the top-right corner to generate a clean, multi-page A4 purchase statement."
-            ),
-            FeatureGuideItem(
-                Icons.Rounded.ShoppingBasket,
-                "Interactive Shopping Plan & Cart",
-                "Plan upcoming groceries with live +/− quantity steppers, auto-estimated costs from past unit prices, and one-tap checkout."
+                "Months Store Filter & Filtered PDF Export",
+                "Open any month, filter purchases by All stores, a specific store, or Cash paid using the top selector bar, and tap Download PDF to export that exact filtered statement as a multi-page A4 PDF."
             ),
             FeatureGuideItem(
                 Icons.Rounded.Analytics,
-                "Annual Charts & Product Trends",
-                "Visualize monthly expenditure bars, category shares, and per-product unit-price trend lines across the year."
+                "Swipeable Spending Graph, Price History & Store Donut Chart",
+                "Swipe horizontally across all recorded months in the Monthly Spending bar graph (6 months visible per frame), inspect normalized unit trends in the Product Price History panel (4th panel), and explore store distribution in the Store Expenses Donut Chart (5th panel) across Total, This month, and Previous months."
             ),
             FeatureGuideItem(
-                Icons.AutoMirrored.Rounded.TrendingUp,
-                "Price Watch, Budgets, Notes & Reminders",
-                "Monitor regular item price changes, set monthly or category spending limits, and save household notes and alerts."
+                Icons.Rounded.Search,
+                "All-Products Price Watch with Search Bar",
+                "Price Watch automatically displays every registered product with previous vs. latest normalized unit prices and a built-in search bar at the top—no manual adding needed."
+            ),
+            FeatureGuideItem(
+                Icons.Rounded.CalendarMonth,
+                "Default Date Option, Calendar & Modern Pop-Up Pickers",
+                "Choose between 'Today as default date' and 'Last chosen date as default date' under Settings → Customization, pick any date manually from the pop-up calendar, enjoy recent store auto-selection, and select options through modern frosted-glass pop-up lists everywhere in the app."
+            ),
+            FeatureGuideItem(
+                Icons.Rounded.ShoppingBasket,
+                "Interactive Shopping Plan, Budgets, Notes & Reminders",
+                "Plan upcoming groceries with live +/− quantity steppers and auto-estimated costs, set monthly or category spending budgets, and save household notes and alerts."
             ),
             FeatureGuideItem(
                 Icons.Rounded.Palette,
                 "7 Accent Themes & Frosted Glass UI",
-                "System, Dark, or Light mode paired with Mint, Red, Yellow, Blue, Purple, Stone Beige, and Black & White monochrome themes."
+                "System, Dark, or Light appearance paired with Mint, Red, Yellow, Blue, Purple, Stone Beige, and Black & White monochrome glass themes."
             ),
             FeatureGuideItem(
                 Icons.Rounded.Lock,
-                "100% Offline Privacy & Backups",
-                "Every record stays privately on your device with full JSON backup/restore and CSV spreadsheet export."
+                "100% Offline Privacy & Full Backups",
+                "All records stay privately on your device with full JSON backup/restore (including scale units, custom store categories, and preferences) and CSV spreadsheet export."
             )
         )
     }
@@ -180,38 +175,43 @@ fun AboutAppScreen(
         listOf(
             ManualStepItem(
                 "01",
-                "Add a Purchase",
-                "Tap 'Add purchase +' at the bottom of Home. Enter the product name, quantity, and amount, select the unit, tap the Date bar to pick a date from the pop-up calendar, confirm the store under 'Brought from' (your recent store is selected automatically), and tap Save."
+                "Add a Purchase, Net Weight & Cash Paid",
+                "Tap 'Add purchase +' at the bottom of Home. Enter the product name, quantity, and amount. When you select a scale unit (like packet, carton, or lot), an optional Net weight / volume box and unit selector appear so Basket can normalize prices accurately across package sizes (such as 500g vs 250g packets). The date pre-fills using your Default Date setting and can be changed via the pop-up calendar. Leave 'Brought from' unselected to automatically count the purchase as Cash Paid (zero due), or pick a store."
             ),
             ManualStepItem(
                 "02",
-                "Track Store Dues & Payments",
-                "First add your local shops under Menu → Stores. When logging purchases, select the store under 'Brought from'. Open Menu → Dues anytime to view every shop's remaining due and tap 'Pay due' to record a payment. Unpaid balances automatically carry forward into the next month."
+                "Customize Home Spending & Price Increase Tile",
+                "Open Menu → Settings → Home & Overview. Choose the Home top spending panel timeframe (Current month, Previous month, This quarter, or This year) and select whether the Quick Overview Price Increase tile calculates over 1 Month or 3 Months. The tile totals only positive product price hikes in red alongside the compared item ratio."
             ),
             ManualStepItem(
                 "03",
-                "Download a Monthly PDF",
-                "Go to the Months tab, tap any month to open its register, then tap 'Export PDF' (or the download icon in the top-right bar) to save a formatted A4 PDF statement to your phone."
+                "Explore Stores, Custom Categories & Monthly Drill-Down",
+                "Open Menu → Stores to see each store's yearly spending on the right. Tap any store to view its monthly spending list, then tap a month to see that store's purchases for that month and tap the + icon in the top-right corner to add a purchase directly to that store and month. To add a new Store Category, tap + right next to the Store Category selector when creating or editing a store."
             ),
             ManualStepItem(
                 "04",
-                "Plan Groceries with the Cart",
-                "Open Menu → Shopping Plan to list items you plan to buy next. Basket auto-estimates each cost from your past unit prices. Adjust quantities live with + and −, check off items as you shop, and tap Checkout to move them into your ledger."
+                "Track Combined Payment Records & Store Dues",
+                "Open Menu → Payment records to view every store's Total Purchase, Total Paid, and Dues in one place. Switch between All, Dues, and Settled filters, tap 'Pay due' to settle a balance quickly, or tap any store card to open its full 'All payments' history."
             ),
             ManualStepItem(
                 "05",
-                "Manage Products, Categories & Units",
-                "Open Menu → Products, Categories, or Stores to inspect item price history. Press and hold any item card for quick edit or delete options. Add custom units anytime under Settings → Units & Measurements."
+                "Filter a Month by Store & Download PDF",
+                "Go to the Months tab and open any month. Use the Store selector bar at the top to filter by All stores, a specific store, or Cash paid, then tap 'Download PDF' in the top-right corner to export that exact filtered view as an A4 PDF."
             ),
             ManualStepItem(
                 "06",
-                "Customize Appearance & Accent Colors",
-                "Open Menu → Settings to switch between System, Dark, and Light themes, and choose from 7 accent colors including Mint, Red, Yellow, Blue, Purple, Stone Beige, and Black & White."
+                "Read Analysis Graphs & Search Price Watch",
+                "In Analysis, swipe left or right across the Monthly Spending bar graph to browse all recorded months (6 months fit on screen at once). Scroll down to view Product Price History (4th panel) and the Store Expenses Donut Chart (5th panel), where you can switch between Total, This month, and Previous months. Open Menu → Price Watch to search and track normalized prices across all registered products."
             ),
             ManualStepItem(
                 "07",
-                "Backup & Restore Your Data",
-                "Open Menu → Settings → Export Data to save a full .json backup (all records and settings) or a .csv spreadsheet. Tap Import File anytime to restore a backup on a new phone."
+                "Configure Scale Units, Default Date & Themes",
+                "Go to Menu → Settings → Customization to add custom Scale Units via +, choose 'Today as default date' or 'Last chosen date as default date', or manage Units & Categories. Switch System/Dark/Light mode and 7 accent colors (including Black & White) under Preferences."
+            ),
+            ManualStepItem(
+                "08",
+                "Backup & Restore Your Ledger",
+                "Open Menu → Settings → Export Data to save a complete .json backup or a .csv spreadsheet. Tap Import File anytime to restore all purchases, stores, payments, scale units, and settings on a new device."
             )
         )
     }
@@ -262,9 +262,12 @@ fun AboutAppScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Developer GitHub Account Card
+        // Embedded Developer GitHub Card
         OneUiSectionHeader(title = "Developer GitHub")
-        GlassCard(modifier = Modifier.testTag("about_github_card")) {
+        GlassCard(
+            modifier = Modifier.testTag("about_github_card"),
+            onClick = openDeveloperGithub
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -277,7 +280,7 @@ fun AboutAppScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(44.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(palette.accentMintSoft),
                         contentAlignment = Alignment.Center
@@ -286,70 +289,43 @@ fun AboutAppScreen(
                             imageVector = Icons.Rounded.Code,
                             contentDescription = "GitHub",
                             tint = palette.accentMint,
-                            modifier = Modifier.size(21.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "GitHub Account",
+                            text = "GitHub • $DEVELOPER_NAME",
                             style = MaterialTheme.typography.titleMedium,
                             color = palette.textPrimary
                         )
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = formatGithubDisplay(savedGithub),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (savedGithub.isNotBlank()) palette.accentMint else palette.textSecondary
+                            text = DEVELOPER_GITHUB_DISPLAY,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.accentMint
                         )
                     }
                 }
-                OneUiIconButton(
-                    icon = Icons.Rounded.Edit,
-                    contentDescription = "Edit GitHub profile",
-                    size = 36.dp,
-                    onClick = { editingGithub = !editingGithub },
-                    modifier = Modifier.testTag("about_github_edit")
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                    contentDescription = "Open GitHub profile",
+                    tint = palette.accentMint,
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
-            if (editingGithub || savedGithub.isBlank()) {
-                Spacer(modifier = Modifier.height(12.dp))
-                OneUiTextField(
-                    value = githubInput,
-                    onValueChange = { githubInput = it },
-                    label = "Your GitHub username or URL",
-                    placeholder = "e.g. your-username or github.com/your-username",
-                    modifier = Modifier.testTag("about_github_input")
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                OneUiPrimaryButton(
-                    text = "Save GitHub Account",
-                    enabled = githubInput.isNotBlank(),
-                    modifier = Modifier.testTag("about_github_save"),
-                    onClick = {
-                        onSaveGithubProfile(normalizeGithubUrl(githubInput))
-                        editingGithub = false
-                    }
-                )
-            } else {
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = palette.glassBorder, thickness = 1.dp)
-                Spacer(modifier = Modifier.height(10.dp))
-                OneUiSecondaryButton(
-                    text = "Open GitHub Profile",
-                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("about_github_open"),
-                    onClick = {
-                        val url = normalizeGithubUrl(savedGithub)
-                        if (url.isNotBlank()) {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                            }
-                        }
-                    }
-                )
-            }
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = palette.glassBorder, thickness = 1.dp)
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OneUiSecondaryButton(
+                text = "Open GitHub • $DEVELOPER_NAME",
+                icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("about_github_open"),
+                onClick = openDeveloperGithub
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))

@@ -40,7 +40,7 @@ class SettingsDataStore(private val context: Context) {
             accentColor = AccentColor.fromKey(prefs[accentKey]),
             currencySymbol = prefs[currencyKey]?.takeIf { it.isNotBlank() } ?: "₹",
             lastStoreId = prefs[lastStoreKey].orEmpty(),
-            githubProfile = prefs[githubKey].orEmpty(),
+            githubProfile = prefs[githubKey]?.takeIf { it.isNotBlank() } ?: "https://github.com/Subhamdas-21riju",
             scaleUnits = decodeStringList(prefs[scaleUnitsKey]) ?: defaultScaleUnits(),
             customStoreCategories = decodeStringList(prefs[storeCategoriesKey]) ?: emptyList(),
             priceIncreaseRange = PriceIncreaseRange.fromKey(prefs[priceIncreaseRangeKey]),

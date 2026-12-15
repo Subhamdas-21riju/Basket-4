@@ -182,7 +182,7 @@ fun MonthDetailScreen(
     searchQuery: String,
     onSearchChange: (String) -> Unit,
     onBack: () -> Unit,
-    onExportMonthCsv: (String) -> Unit,
+    onExportMonthPdf: (String) -> Unit,
     onEditPurchase: (PurchaseEntity) -> Unit
 ) {
     val palette = BasketThemeTokens.palette
@@ -209,9 +209,9 @@ fun MonthDetailScreen(
             onBack = onBack,
             trailing = {
                 OneUiSecondaryButton(
-                    text = "Export CSV",
+                    text = "Export PDF",
                     icon = Icons.Rounded.Download,
-                    onClick = { onExportMonthCsv(monthKey) }
+                    onClick = { onExportMonthPdf(monthKey) }
                 )
             }
         )

@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -370,7 +371,7 @@ fun ShoppingPlanScreen(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (item.inCart) {
-                                            Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = palette.onAccent, modifier = Modifier.size(16.dp))
                                         }
                                     }
 
@@ -829,7 +830,8 @@ fun SettingsScreen(
     onTriggerImport: () -> Unit,
     onOpenClearData: () -> Unit,
     onOpenUnits: () -> Unit,
-    onOpenCategories: () -> Unit
+    onOpenCategories: () -> Unit,
+    onOpenAboutApp: () -> Unit
 ) {
     val palette = BasketThemeTokens.palette
     val haptic = LocalHapticFeedback.current
@@ -915,7 +917,15 @@ fun SettingsScreen(
             }
             Spacer(modifier = Modifier.height(12.dp))
 
-            AccentColor.entries.chunked(3).forEachIndexed { rowIdx, rowAccents ->
+            val colorAccents = listOf(
+                AccentColor.MINT,
+                AccentColor.RED,
+                AccentColor.YELLOW,
+                AccentColor.BLUE,
+                AccentColor.PURPLE,
+                AccentColor.STONE_BEIGE
+            )
+            colorAccents.chunked(3).forEachIndexed { rowIdx, rowAccents ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1001,6 +1011,109 @@ fun SettingsScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Dedicated sleek Black & White monochrome theme card
+            run {
+                val isMono = selectedAccent == AccentColor.MONOCHROME
+                val monoScale by animateFloatAsState(
+                    targetValue = if (isMono) 1.015f else 1f,
+                    animationSpec = OneUiMotion.SpringSnappy,
+                    label = "accentScale_mono"
+                )
+                val monoBg by animateColorAsState(
+                    targetValue = if (isMono) {
+                        if (palette.isDark) Color(0x24FFFFFF) else Color(0x16141414)
+                    } else palette.bgInput,
+                    animationSpec = tween(180),
+                    label = "accentBg_mono"
+                )
+                val monoBorder by animateColorAsState(
+                    targetValue = if (isMono) {
+                        if (palette.isDark) Color.White else Color(0xFF141414)
+                    } else palette.glassBorder,
+                    animationSpec = tween(180),
+                    label = "accentBorder_mono"
+                )
+                val splitBrush = remember {
+                    Brush.horizontalGradient(
+                        0.0f to Color(0xFF111111),
+                        0.49f to Color(0xFF111111),
+                        0.51f to Color(0xFFFFFFFF),
+                        1.0f to Color(0xFFFFFFFF)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("accent_color_monochrome")
+                        .graphicsLayer {
+                            scaleX = monoScale
+                            scaleY = monoScale
+                        }
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(monoBg)
+                        .border(
+                            width = if (isMono) 1.5.dp else 1.dp,
+                            color = monoBorder,
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSetAccentColor(AccentColor.MONOCHROME)
+                        }
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(splitBrush)
+                                .border(
+                                    width = 1.5.dp,
+                                    color = if (palette.isDark) Color.White.copy(alpha = 0.65f) else Color(0x55141414),
+                                    shape = CircleShape
+                                )
+                        )
+                        Column {
+                            Text(
+                                text = "Black & White",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "Pure minimal monochrome glass",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textSecondary
+                            )
+                        }
+                    }
+                    if (isMono) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(palette.accentMint),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "Selected",
+                                tint = palette.onAccent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(14.dp))
             HorizontalDivider(color = palette.glassBorder, thickness = 1.dp)
             GlassListRow(showDivider = false) {
@@ -1069,24 +1182,38 @@ fun SettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(14.dp))
-        GlassCard {
+        OneUiSectionHeader(title = "About")
+        GlassCard(
+            modifier = Modifier.testTag("settings_about_app"),
+            onClick = onOpenAboutApp
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_basket_logo),
-                    contentDescription = stringResource(id = R.string.cd_basket_logo),
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text("Basket", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-                    Text("Offline Household Purchase & Unit-Price Ledger", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_basket_logo),
+                        contentDescription = stringResource(id = R.string.cd_basket_logo),
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text("About App", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                        Text("All features, user manual & GitHub", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                    }
                 }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = "Open About App",
+                    tint = palette.textSecondary
+                )
             }
         }
     }

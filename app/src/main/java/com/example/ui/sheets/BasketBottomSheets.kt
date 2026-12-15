@@ -26,10 +26,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,7 +41,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -221,7 +231,27 @@ private fun PurchaseFormContent(
         )
     }
     var dateText by remember(sheet) { mutableStateOf(existing?.date ?: LedgerMath.todayIso()) }
-    var storeId by remember(sheet) { mutableStateOf(existing?.storeId ?: sheet.presetStoreId) }
+    val recentStoreId = remember(data.stores, data.settings.lastStoreId, data.purchases) {
+        val validIds = data.stores.map { it.id }.toSet()
+        val saved = data.settings.lastStoreId
+        when {
+            saved.isNotBlank() && validIds.contains(saved) -> saved
+            else -> data.purchases
+                .filter { it.storeId.isNotBlank() && validIds.contains(it.storeId) }
+                .maxByOrNull { it.createdAt }
+                ?.storeId
+                .orEmpty()
+        }
+    }
+    var storeId by remember(sheet) {
+        mutableStateOf(
+            when {
+                existing != null -> existing.storeId
+                sheet.presetStoreId.isNotBlank() -> sheet.presetStoreId
+                else -> recentStoreId
+            }
+        )
+    }
     var categoryId by remember(sheet) { mutableStateOf(existing?.categoryId ?: "") }
 
     val suggestions = remember(productName, data.products) {
@@ -320,7 +350,7 @@ private fun PurchaseFormContent(
                     Text(
                         text = u.symbol,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (active) Color.White else palette.textSecondary
+                        color = if (active) palette.onAccent else palette.textSecondary
                     )
                 }
             }
@@ -355,11 +385,11 @@ private fun PurchaseFormContent(
         }
     }
 
-    OneUiTextField(
-        value = dateText,
-        onValueChange = { dateText = it },
-        label = "Date (YYYY-MM-DD)",
-        placeholder = LedgerMath.todayIso()
+    SheetDatePickerField(
+        label = "Date",
+        isoDate = dateText,
+        onDateSelected = { dateText = it },
+        modifier = Modifier.testTag("input_purchase_date")
     )
 
     SheetDropdownField(
@@ -527,7 +557,7 @@ private fun CategoryAddProductsContent(
         OneUiIconButton(
             icon = Icons.Rounded.Add,
             contentDescription = "Add product",
-            tint = Color.White,
+            tint = palette.onAccent,
             containerColor = palette.accentMint,
             size = 48.dp,
             onClick = {
@@ -559,7 +589,10 @@ private fun CategoryAddProductsContent(
                     Checkbox(
                         checked = checked,
                         onCheckedChange = { viewModel.toggleProductInCategory(p, cat.id, it) },
-                        colors = CheckboxDefaults.colors(checkedColor = palette.accentMint)
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = palette.accentMint,
+                            checkmarkColor = palette.onAccent
+                        )
                     )
                 }
             }
@@ -610,7 +643,11 @@ private fun PaymentFormContent(
     var date by remember(sheet) { mutableStateOf(existing?.date ?: LedgerMath.todayIso()) }
     var amount by remember(sheet) { mutableStateOf(existing?.amount?.let { LedgerMath.formatQuantity(it) } ?: "") }
 
-    OneUiTextField(value = date, onValueChange = { date = it }, label = "Payment date (YYYY-MM-DD)", placeholder = LedgerMath.todayIso())
+    SheetDatePickerField(
+        label = "Payment date",
+        isoDate = date,
+        onDateSelected = { date = it }
+    )
     OneUiTextField(
         value = amount,
         onValueChange = { amount = it },
@@ -827,9 +864,14 @@ private fun ReminderFormContent(sheet: BasketSheet.ReminderForm, viewModel: Bask
     var note by remember(sheet) { mutableStateOf(existing?.note ?: "") }
 
     OneUiTextField(value = title, onValueChange = { title = it }, label = "Reminder title", placeholder = "e.g. Buy groceries")
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OneUiTextField(value = date, onValueChange = { date = it }, label = "Date", placeholder = LedgerMath.todayIso(), modifier = Modifier.weight(1.2f))
-        OneUiTextField(value = time, onValueChange = { time = it }, label = "Time", placeholder = "09:00", modifier = Modifier.weight(0.8f))
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+        SheetDatePickerField(
+            label = "Date",
+            isoDate = date,
+            onDateSelected = { date = it },
+            modifier = Modifier.weight(1.25f)
+        )
+        OneUiTextField(value = time, onValueChange = { time = it }, label = "Time", placeholder = "09:00", modifier = Modifier.weight(0.75f))
     }
     OneUiTextField(value = note, onValueChange = { note = it }, label = "Note (Optional)", placeholder = "Add a note...")
     OneUiPrimaryButton(
@@ -992,6 +1034,138 @@ private fun SheetDropdownField(
                     )
                 }
             }
+        }
+    }
+}
+
+private fun isoDateToUtcMillis(iso: String): Long {
+    val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }
+    return runCatching { fmt.parse(iso.trim())?.time }.getOrNull()
+        ?: runCatching { fmt.parse(LedgerMath.todayIso())?.time }.getOrNull()
+        ?: System.currentTimeMillis()
+}
+
+private fun utcMillisToIsoDate(millis: Long): String {
+    val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }
+    return fmt.format(Date(millis))
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SheetDatePickerField(
+    label: String,
+    isoDate: String,
+    onDateSelected: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = BasketThemeTokens.palette
+    var showCalendar by remember { mutableStateOf(false) }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+            color = palette.textSecondary,
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(palette.bgInput)
+                .border(1.dp, palette.glassBorder, RoundedCornerShape(18.dp))
+                .clickable { showCalendar = true }
+                .padding(horizontal = 15.dp, vertical = 15.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CalendarMonth,
+                    contentDescription = "Choose date",
+                    tint = palette.accentMint,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = LedgerMath.formatShortDate(isoDate.ifBlank { LedgerMath.todayIso() }),
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                    color = palette.textPrimary
+                )
+            }
+            Text(
+                text = "Change",
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.accentMint
+            )
+        }
+    }
+
+    if (showCalendar) {
+        val initialMillis = remember(isoDate) { isoDateToUtcMillis(isoDate) }
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        val pickerColors = DatePickerDefaults.colors(
+            containerColor = palette.glassSheet,
+            titleContentColor = palette.textSecondary,
+            headlineContentColor = palette.textPrimary,
+            weekdayContentColor = palette.textSecondary,
+            subheadContentColor = palette.textPrimary,
+            navigationContentColor = palette.textPrimary,
+            yearContentColor = palette.textPrimary,
+            currentYearContentColor = palette.accentMint,
+            selectedYearContentColor = palette.onAccent,
+            selectedYearContainerColor = palette.accentMint,
+            dayContentColor = palette.textPrimary,
+            disabledDayContentColor = palette.textMuted,
+            selectedDayContentColor = palette.onAccent,
+            selectedDayContainerColor = palette.accentMint,
+            todayContentColor = palette.accentMint,
+            todayDateBorderColor = palette.accentMint,
+            dividerColor = palette.glassBorder
+        )
+
+        DatePickerDialog(
+            onDismissRequest = { showCalendar = false },
+            shape = RoundedCornerShape(28.dp),
+            colors = pickerColors,
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { millis ->
+                            onDateSelected(utcMillisToIsoDate(millis))
+                        }
+                        showCalendar = false
+                    }
+                ) {
+                    Text(
+                        text = "Done",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.accentMint
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCalendar = false }) {
+                    Text(
+                        text = "Cancel",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.textSecondary
+                    )
+                }
+            }
+        ) {
+            DatePicker(
+                state = pickerState,
+                colors = pickerColors,
+                showModeToggle = true
+            )
         }
     }
 }

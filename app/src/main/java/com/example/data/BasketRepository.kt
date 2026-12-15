@@ -106,6 +106,9 @@ class BasketRepository(
     suspend fun savePurchase(purchase: PurchaseEntity) {
         ensureProductRegistered(purchase.productName, purchase.unit, purchase.categoryId)
         dao.upsertPurchase(purchase)
+        if (purchase.storeId.isNotBlank()) {
+            settingsStore.setLastStoreId(purchase.storeId)
+        }
     }
 
     suspend fun deletePurchase(id: String) = dao.deletePurchase(id)
@@ -185,12 +188,15 @@ class BasketRepository(
 
     suspend fun setAccentColor(accent: AccentColor) = settingsStore.setAccentColor(accent)
 
+    suspend fun setGithubProfile(profile: String) = settingsStore.setGithubProfile(profile)
+
     // Clear & Import
     suspend fun clearAllData() {
         dao.clearAllAndSeedUnits(defaultUnits())
         settingsStore.setThemeMode(ThemeMode.SYSTEM)
         settingsStore.setAccentColor(AccentColor.MINT)
         settingsStore.setCurrencySymbol("₹")
+        settingsStore.setLastStoreId("")
     }
 
     suspend fun restoreSnapshot(snapshot: BasketDataSnapshot) {

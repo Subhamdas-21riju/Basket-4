@@ -125,7 +125,8 @@ enum class AccentColor(val key: String, val label: String) {
     YELLOW("yellow", "Yellow"),
     BLUE("blue", "Blue"),
     PURPLE("purple", "Purple"),
-    STONE_BEIGE("stone_beige", "Stone Beige");
+    STONE_BEIGE("stone_beige", "Stone Beige"),
+    MONOCHROME("monochrome", "Black & White");
 
     companion object {
         fun fromKey(key: String?): AccentColor = entries.find { it.key == key } ?: MINT
@@ -135,7 +136,9 @@ enum class AccentColor(val key: String, val label: String) {
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val accentColor: AccentColor = AccentColor.MINT,
-    val currencySymbol: String = "₹"
+    val currencySymbol: String = "₹",
+    val lastStoreId: String = "",
+    val githubProfile: String = ""
 )
 
 data class BasketDataSnapshot(

@@ -47,6 +47,7 @@ fun accentSwatchColor(accent: AccentColor): Color = when (accent) {
     AccentColor.BLUE -> Color(0xFF3B82F6)
     AccentColor.PURPLE -> Color(0xFF9B6BFF)
     AccentColor.STONE_BEIGE -> Color(0xFFC4B299)
+    AccentColor.MONOCHROME -> Color(0xFF1A1A1A)
 }
 
 val DarkBasketPalette = BasketGlassPalette(
@@ -241,6 +242,34 @@ fun basketPaletteFor(isDark: Boolean, accent: AccentColor): BasketGlassPalette {
                 orb2 = Color(0x26574B3A),
                 orb3 = Color(0x1ED4C3AB)
             )
+            AccentColor.MONOCHROME -> DarkBasketPalette.copy(
+                bgTop = Color(0xFF000000),
+                bgBottom = Color(0xFF050505),
+                glassCard = Color(0xD6101010),
+                glassCardTopSheen = Color(0x16FFFFFF),
+                glassSubCard = Color(0xC7181818),
+                glassSheet = Color(0xEB141414),
+                glassNav = Color(0x5E161616),
+                glassSticky = Color(0x660B0B0B),
+                bgPill = Color(0x22FFFFFF),
+                bgInput = Color(0xE01B1B1B),
+                navPill = Color(0x28FFFFFF),
+                navActive = Color(0xFFFFFFFF),
+                navInactive = Color(0xFFC8C8C8),
+                ripple = Color(0x33FFFFFF),
+                glassBorder = Color(0x24FFFFFF),
+                glassSpecular = Color(0x45FFFFFF),
+                textPrimary = Color(0xFFFFFFFF),
+                textSecondary = Color(0xFF9E9E9E),
+                textMuted = Color(0xFF6B6B6B),
+                accentMint = Color(0xFFFFFFFF),
+                accentMintStrong = Color(0xFFDCDCDC),
+                accentMintSoft = Color(0x22FFFFFF),
+                onAccent = Color(0xFF0B0B0B),
+                orb1 = Color(0x1EFFFFFF),
+                orb2 = Color(0x149CA3AF),
+                orb3 = Color(0x18E5E7EB)
+            )
         }
     } else {
         when (accent) {
@@ -359,6 +388,34 @@ fun basketPaletteFor(isDark: Boolean, accent: AccentColor): BasketGlassPalette {
                 orb1 = Color(0x99D8C7B2),
                 orb2 = Color(0x8CE3D5C3),
                 orb3 = Color(0x99DECEBA)
+            )
+            AccentColor.MONOCHROME -> LightBasketPalette.copy(
+                bgTop = Color(0xFFF3F4F6),
+                bgBottom = Color(0xFFE5E7EB),
+                glassCard = Color(0xC4FFFFFF),
+                glassCardTopSheen = Color(0xAAFFFFFF),
+                glassSubCard = Color(0xD1F8F9FA),
+                glassSheet = Color(0xF5FFFFFF),
+                glassNav = Color(0x6EFFFFFF),
+                glassSticky = Color(0x70F5F6F8),
+                bgPill = Color(0x1A141414),
+                bgInput = Color(0xD9FFFFFF),
+                navPill = Color(0x1E141414),
+                navActive = Color(0xFF111111),
+                navInactive = Color(0xFF4B5563),
+                ripple = Color(0x24141414),
+                glassBorder = Color(0xD6FFFFFF),
+                glassSpecular = Color(0xFFFFFFFF),
+                textPrimary = Color(0xFF111111),
+                textSecondary = Color(0xFF4B5563),
+                textMuted = Color(0xFF757E8A),
+                accentMint = Color(0xFF141414),
+                accentMintStrong = Color(0xFF000000),
+                accentMintSoft = Color(0x18141414),
+                onAccent = Color.White,
+                orb1 = Color(0x88D1D5DB),
+                orb2 = Color(0x80E5E7EB),
+                orb3 = Color(0x88CBD5E1)
             )
         }
     }

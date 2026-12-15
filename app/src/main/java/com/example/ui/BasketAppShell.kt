@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +47,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.MonthPdfGenerator
 import com.example.domain.LedgerMath
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.example.ui.components.AmbientMintBackdrop
 import com.example.ui.components.FloatingAddPurchasePill
 import com.example.ui.components.FloatingGlassBottomNav
@@ -57,6 +62,7 @@ import com.example.ui.components.backdropBlurSource
 import com.example.ui.components.oneUiElasticOverscroll
 import com.example.ui.components.rememberBackdropBlurState
 import com.example.ui.components.rememberOneUiElasticOverscrollState
+import com.example.ui.screens.AboutAppScreen
 import com.example.ui.screens.AllPriceChangesScreen
 import com.example.ui.screens.AnalysisTabScreen
 import com.example.ui.screens.BudgetsScreen
@@ -101,8 +107,10 @@ private data class RouteTransitionKey(
 fun BasketAppShell(viewModel: BasketViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     var pendingExport by remember { mutableStateOf<PendingExport?>(null) }
+    var pendingPdfMonthKey by remember { mutableStateOf<String?>(null) }
 
     val jsonExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -138,6 +146,31 @@ fun BasketAppShell(viewModel: BasketViewModel) {
         pendingExport = null
     }
 
+    val pdfExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri: Uri? ->
+        val monthKey = pendingPdfMonthKey
+        if (uri != null && monthKey != null) {
+            val snapshot = state.data
+            coroutineScope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val bytes = MonthPdfGenerator.generateMonthPdfBytes(monthKey, snapshot)
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(bytes)
+                        } ?: error("Cannot open output stream")
+                    }
+                }
+                if (result.isSuccess) {
+                    viewModel.showToast("Saved basket-$monthKey.pdf")
+                } else {
+                    viewModel.showToast("PDF export failed")
+                }
+            }
+        }
+        pendingPdfMonthKey = null
+    }
+
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
@@ -170,10 +203,9 @@ fun BasketAppShell(viewModel: BasketViewModel) {
         csvExportLauncher.launch(name)
     }
 
-    val triggerMonthCsvExport: (String) -> Unit = { monthKey ->
-        val name = "basket-$monthKey.csv"
-        pendingExport = PendingExport(viewModel.buildMonthCsv(monthKey), name)
-        csvExportLauncher.launch(name)
+    val triggerMonthPdfExport: (String) -> Unit = { monthKey ->
+        pendingPdfMonthKey = monthKey
+        pdfExportLauncher.launch("basket-$monthKey.pdf")
     }
 
     val triggerImport = {
@@ -232,6 +264,7 @@ fun BasketAppShell(viewModel: BasketViewModel) {
         BasketSubScreen.PriceWatch -> "Price Watch"
         BasketSubScreen.Reminders -> "Reminders"
         BasketSubScreen.Settings -> "Settings"
+        BasketSubScreen.AboutApp -> "About App"
         BasketSubScreen.Units -> "Units & Measurements"
     }
 
@@ -354,7 +387,7 @@ fun BasketAppShell(viewModel: BasketViewModel) {
                             searchQuery = state.searchQuery,
                             onSearchChange = { viewModel.updateSearchQuery(it) },
                             onBack = { viewModel.popScreen() },
-                            onExportMonthCsv = triggerMonthCsvExport,
+                            onExportMonthPdf = triggerMonthPdfExport,
                             onEditPurchase = { viewModel.openSheet(BasketSheet.PurchaseForm(existing = it)) }
                         )
                         BasketSubScreen.PriceChangesAll -> AllPriceChangesScreen(
@@ -476,7 +509,13 @@ fun BasketAppShell(viewModel: BasketViewModel) {
                             onTriggerImport = triggerImport,
                             onOpenClearData = { viewModel.openSheet(BasketSheet.ClearDataConfirm) },
                             onOpenUnits = { viewModel.pushScreen(BasketSubScreen.Units) },
-                            onOpenCategories = { viewModel.pushScreen(BasketSubScreen.Categories) }
+                            onOpenCategories = { viewModel.pushScreen(BasketSubScreen.Categories) },
+                            onOpenAboutApp = { viewModel.pushScreen(BasketSubScreen.AboutApp) }
+                        )
+                        BasketSubScreen.AboutApp -> AboutAppScreen(
+                            data = state.data,
+                            onBack = { viewModel.popScreen() },
+                            onSaveGithubProfile = { viewModel.setGithubProfile(it) }
                         )
                         BasketSubScreen.Units -> UnitsScreen(
                             data = state.data,
@@ -518,9 +557,9 @@ fun BasketAppShell(viewModel: BasketViewModel) {
                         when (val sub = state.currentSubScreen) {
                             is BasketSubScreen.MonthDetail -> OneUiIconButton(
                                 icon = Icons.Rounded.Download,
-                                contentDescription = "Export CSV",
+                                contentDescription = "Export PDF",
                                 size = 36.dp,
-                                onClick = { triggerMonthCsvExport(sub.monthKey) }
+                                onClick = { triggerMonthPdfExport(sub.monthKey) }
                             )
                             BasketSubScreen.Products -> OneUiIconButton(
                                 icon = Icons.Rounded.Add,

@@ -20,12 +20,16 @@ class SettingsDataStore(private val context: Context) {
     private val themeKey = stringPreferencesKey("theme_mode")
     private val accentKey = stringPreferencesKey("accent_color")
     private val currencyKey = stringPreferencesKey("currency_symbol")
+    private val lastStoreKey = stringPreferencesKey("last_store_id")
+    private val githubKey = stringPreferencesKey("github_profile")
 
     val settingsFlow: Flow<AppSettings> = context.basketPrefsDataStore.data.map { prefs ->
         AppSettings(
             themeMode = ThemeMode.fromKey(prefs[themeKey]),
             accentColor = AccentColor.fromKey(prefs[accentKey]),
-            currencySymbol = prefs[currencyKey]?.takeIf { it.isNotBlank() } ?: "₹"
+            currencySymbol = prefs[currencyKey]?.takeIf { it.isNotBlank() } ?: "₹",
+            lastStoreId = prefs[lastStoreKey].orEmpty(),
+            githubProfile = prefs[githubKey].orEmpty()
         )
     }
 
@@ -44,6 +48,18 @@ class SettingsDataStore(private val context: Context) {
     suspend fun setCurrencySymbol(symbol: String) {
         context.basketPrefsDataStore.edit { prefs ->
             prefs[currencyKey] = symbol.ifBlank { "₹" }
+        }
+    }
+
+    suspend fun setLastStoreId(storeId: String) {
+        context.basketPrefsDataStore.edit { prefs ->
+            prefs[lastStoreKey] = storeId
+        }
+    }
+
+    suspend fun setGithubProfile(profile: String) {
+        context.basketPrefsDataStore.edit { prefs ->
+            prefs[githubKey] = profile.trim()
         }
     }
 }

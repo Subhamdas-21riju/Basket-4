@@ -58,6 +58,7 @@ sealed interface BasketSubScreen {
     data object PriceWatch : BasketSubScreen
     data object Reminders : BasketSubScreen
     data object Settings : BasketSubScreen
+    data object AboutApp : BasketSubScreen
     data object Units : BasketSubScreen
 }
 
@@ -684,6 +685,13 @@ class BasketViewModel(application: Application) : AndroidViewModel(application) 
     fun setAccentColor(accent: AccentColor) {
         viewModelScope.launch {
             repository.setAccentColor(accent)
+        }
+    }
+
+    fun setGithubProfile(profile: String) {
+        viewModelScope.launch {
+            repository.setGithubProfile(profile)
+            showToast("GitHub profile saved")
         }
     }
 

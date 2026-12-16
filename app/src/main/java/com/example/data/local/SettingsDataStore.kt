@@ -11,6 +11,7 @@ import com.example.data.model.AppSettings
 import com.example.data.model.DefaultDateMode
 import com.example.data.model.HomeSpendingTimeframe
 import com.example.data.model.PriceIncreaseRange
+import com.example.data.model.PriorityMenuTile
 import com.example.data.model.ThemeMode
 import com.example.data.model.defaultScaleUnits
 import kotlinx.coroutines.flow.Flow
@@ -33,6 +34,7 @@ class SettingsDataStore(private val context: Context) {
     private val homeTimeframeKey = stringPreferencesKey("home_spending_timeframe")
     private val defaultDateModeKey = stringPreferencesKey("default_date_mode")
     private val lastPurchaseDateKey = stringPreferencesKey("last_purchase_date")
+    private val priorityTileKey = stringPreferencesKey("priority_tile")
 
     val settingsFlow: Flow<AppSettings> = context.basketPrefsDataStore.data.map { prefs ->
         AppSettings(
@@ -46,7 +48,8 @@ class SettingsDataStore(private val context: Context) {
             priceIncreaseRange = PriceIncreaseRange.fromKey(prefs[priceIncreaseRangeKey]),
             homeSpendingTimeframe = HomeSpendingTimeframe.fromKey(prefs[homeTimeframeKey]),
             defaultDateMode = DefaultDateMode.fromKey(prefs[defaultDateModeKey]),
-            lastPurchaseDate = prefs[lastPurchaseDateKey].orEmpty()
+            lastPurchaseDate = prefs[lastPurchaseDateKey].orEmpty(),
+            priorityTile = PriorityMenuTile.fromKey(prefs[priorityTileKey])
         )
     }
 
@@ -98,6 +101,10 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setLastPurchaseDate(isoDate: String) {
         context.basketPrefsDataStore.edit { prefs -> prefs[lastPurchaseDateKey] = isoDate.trim() }
+    }
+
+    suspend fun setPriorityTile(tile: PriorityMenuTile) {
+        context.basketPrefsDataStore.edit { prefs -> prefs[priorityTileKey] = tile.key }
     }
 
     private fun encodeStringList(items: List<String>): String {

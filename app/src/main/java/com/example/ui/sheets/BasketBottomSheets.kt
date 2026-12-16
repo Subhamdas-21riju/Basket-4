@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -43,6 +45,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -60,9 +64,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.BasketDataSnapshot
 import com.example.data.model.DefaultDateMode
 import com.example.domain.LedgerMath
+import com.example.ui.components.AmbientMintBackdrop
 import com.example.ui.components.GlassListRow
 import com.example.ui.components.GlassSubCard
 import com.example.ui.components.OneUiDangerButton
@@ -91,6 +98,66 @@ fun BasketSheetHost(
 ) {
     if (sheet == null) return
     val palette = BasketThemeTokens.palette
+
+    if (sheet is BasketSheet.PurchaseForm) {
+        Dialog(
+            onDismissRequest = { viewModel.closeSheet() },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("purchase_fullscreen_view")
+            ) {
+                AmbientMintBackdrop()
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .imePadding()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (sheet.existing != null) "Edit Purchase" else "Add Purchase",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = palette.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OneUiIconButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = "Close",
+                            size = 48.dp,
+                            onClick = { viewModel.closeSheet() },
+                            modifier = Modifier.testTag("purchase_fullscreen_close")
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 18.dp)
+                            .padding(top = 4.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        PurchaseFormContent(sheet, data, viewModel)
+                    }
+                }
+            }
+        }
+        return
+    }
+
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val title = when (sheet) {
@@ -285,6 +352,20 @@ private fun PurchaseFormContent(
             }
         )
     }
+    var isPaid by remember(sheet) {
+        mutableStateOf(
+            when {
+                existing != null -> {
+                    existing.storeId.isBlank() ||
+                        existing.isPaid ||
+                        (existing.linkedPaymentId.isNotBlank() && data.payments.any { it.id == existing.linkedPaymentId })
+                }
+                storeId.isBlank() -> true
+                else -> false
+            }
+        )
+    }
+    var userToggledPaid by remember(sheet) { mutableStateOf(false) }
     var categoryId by remember(sheet) { mutableStateOf(existing?.categoryId ?: "") }
 
     val isScaleUnitSelected = remember(selectedUnit, scaleUnits) {
@@ -476,17 +557,88 @@ private fun PurchaseFormContent(
         modifier = Modifier.testTag("input_purchase_date")
     )
 
-    OneUiPickerField(
-        label = "Brought from",
-        pickerTitle = "Brought from",
-        trailingActionLabel = "+ Add store",
-        onTrailingAction = { viewModel.openSheet(BasketSheet.StoreForm(returnToPurchase = true)) },
-        selectedId = storeId,
-        selectedLabel = data.stores.find { it.id == storeId }?.name ?: "None",
-        options = listOf(OneUiPickerOption("", "None")) + data.stores.map { OneUiPickerOption(it.id, it.name, it.category) },
-        onSelect = { storeId = it },
-        modifier = Modifier.testTag("picker_purchase_store")
-    )
+    val effectiveIsPaid = if (storeId.isBlank()) true else isPaid
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, end = 4.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Brought from",
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                color = palette.textSecondary
+            )
+            Text(
+                text = if (effectiveIsPaid) "Paid" else "Unpaid",
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                color = if (effectiveIsPaid) palette.accentMint else palette.accentRed
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                OneUiPickerField(
+                    label = null,
+                    pickerTitle = "Brought from",
+                    selectedId = storeId,
+                    selectedLabel = data.stores.find { it.id == storeId }?.name ?: "None",
+                    options = listOf(OneUiPickerOption("", "None")) + data.stores.map { OneUiPickerOption(it.id, it.name, it.category) },
+                    onSelect = { chosen ->
+                        val wasBlank = storeId.isBlank()
+                        storeId = chosen
+                        if (chosen.isBlank()) {
+                            isPaid = true
+                        } else if (wasBlank && !userToggledPaid) {
+                            isPaid = false
+                        }
+                    },
+                    modifier = Modifier.testTag("picker_purchase_store")
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .height(54.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(palette.bgInput)
+                    .border(
+                        width = 1.dp,
+                        color = if (effectiveIsPaid) palette.accentMint.copy(alpha = 0.55f) else palette.glassBorder,
+                        shape = RoundedCornerShape(18.dp)
+                    )
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Switch(
+                    checked = effectiveIsPaid,
+                    onCheckedChange = { checked ->
+                        if (storeId.isBlank()) {
+                            isPaid = true
+                            viewModel.showToast("Purchases with no store are always Cash Paid")
+                        } else {
+                            userToggledPaid = true
+                            isPaid = checked
+                        }
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = palette.onAccent,
+                        checkedTrackColor = palette.accentMint,
+                        checkedBorderColor = Color.Transparent,
+                        uncheckedThumbColor = palette.textSecondary,
+                        uncheckedTrackColor = palette.glassSubCard,
+                        uncheckedBorderColor = palette.glassBorder
+                    ),
+                    modifier = Modifier.testTag("switch_purchase_paid")
+                )
+            }
+        }
+    }
 
     OneUiPickerField(
         label = "Category (Optional)",
@@ -514,7 +666,8 @@ private fun PurchaseFormContent(
                 storeId = storeId,
                 categoryId = categoryId,
                 netWeightValue = effectiveNetWeight,
-                netWeightUnit = effectiveNetUnit
+                netWeightUnit = effectiveNetUnit,
+                isPaid = effectiveIsPaid
             )
         }
     )

@@ -371,7 +371,7 @@ fun OneUiHeader(
             .fillMaxWidth()
             .padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 18.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Bottom
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(

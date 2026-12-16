@@ -32,7 +32,7 @@ import com.example.data.model.UnitEntity
         ReminderEntity::class,
         UnitEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class BasketDatabase : RoomDatabase() {
@@ -49,13 +49,20 @@ abstract class BasketDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE purchases ADD COLUMN isPaid INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE purchases ADD COLUMN linkedPaymentId TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): BasketDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     BasketDatabase::class.java,
                     "basket_ledger.db"
-                ).addMigrations(MIGRATION_1_2)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

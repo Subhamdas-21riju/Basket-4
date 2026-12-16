@@ -15,7 +15,9 @@ data class PurchaseEntity(
     val categoryId: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val netWeightValue: Double? = null,
-    val netWeightUnit: String = ""
+    val netWeightUnit: String = "",
+    val isPaid: Boolean = false,
+    val linkedPaymentId: String = ""
 )
 
 @Entity(tableName = "products")
@@ -164,6 +166,27 @@ enum class DefaultDateMode(val key: String, val label: String) {
     }
 }
 
+enum class PriorityMenuTile(
+    val key: String,
+    val label: String,
+    val subtitle: String
+) {
+    PRODUCTS("products", "Products", "Manage products and price history"),
+    CATEGORIES("categories", "Categories", "Group items and organize shelves"),
+    STORES("stores", "Stores", "Yearly spend & month-wise drill-down"),
+    PAYMENT_RECORDS("payment_records", "Payment records", "Store purchases, payments & dues"),
+    SHOPPING_PLAN("shopping_plan", "Shopping Plan", "Interactive cart & grocery estimator"),
+    NOTES("notes", "Notes", "Save lists, ideas and reminders"),
+    BUDGETS("budgets", "Budgets", "Monthly & category spending limits"),
+    PRICE_WATCH("price_watch", "Price Watch", "Search & track all product prices"),
+    REMINDERS("reminders", "Reminders", "Payment and shopping alerts"),
+    SETTINGS("settings", "Settings", "Themes, scale units, dates & backup");
+
+    companion object {
+        fun fromKey(key: String?): PriorityMenuTile = entries.find { it.key == key } ?: SHOPPING_PLAN
+    }
+}
+
 fun defaultScaleUnits(): List<String> = listOf("packet", "carton", "lot")
 
 fun defaultStoreCategories(): List<String> = listOf(
@@ -186,7 +209,8 @@ data class AppSettings(
     val priceIncreaseRange: PriceIncreaseRange = PriceIncreaseRange.ONE_MONTH,
     val homeSpendingTimeframe: HomeSpendingTimeframe = HomeSpendingTimeframe.CURRENT_MONTH,
     val defaultDateMode: DefaultDateMode = DefaultDateMode.TODAY,
-    val lastPurchaseDate: String = ""
+    val lastPurchaseDate: String = "",
+    val priorityTile: PriorityMenuTile = PriorityMenuTile.SHOPPING_PLAN
 ) {
     val allStoreCategories: List<String>
         get() = (defaultStoreCategories() + customStoreCategories)

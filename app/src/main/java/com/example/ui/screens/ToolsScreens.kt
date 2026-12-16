@@ -79,6 +79,7 @@ import com.example.data.model.HomeSpendingTimeframe
 import com.example.data.model.NoteEntity
 import com.example.data.model.PaymentEntity
 import com.example.data.model.PriceIncreaseRange
+import com.example.data.model.PriorityMenuTile
 import com.example.data.model.ReminderEntity
 import com.example.data.model.ShoppingPlanEntity
 import com.example.data.model.StoreEntity
@@ -1161,6 +1162,7 @@ fun SettingsScreen(
     onAddScaleUnit: (String) -> Unit,
     onRemoveScaleUnit: (String) -> Unit,
     onSetDefaultDateMode: (DefaultDateMode) -> Unit,
+    onSetPriorityTile: (PriorityMenuTile) -> Unit,
     onOpenExport: () -> Unit,
     onTriggerImport: () -> Unit,
     onOpenClearData: () -> Unit,
@@ -1704,7 +1706,35 @@ fun SettingsScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(16.dp))
+            HorizontalDivider(color = palette.glassBorder, thickness = 1.dp)
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Choose Priority Button for Home top-right corner
+            val priorityOptions = remember {
+                PriorityMenuTile.entries.map {
+                    OneUiPickerOption(id = it.key, label = it.label, subtitle = it.subtitle)
+                }
+            }
+            OneUiPickerField(
+                label = "Choose Priority",
+                pickerTitle = "Choose Priority",
+                selectedId = data.settings.priorityTile.key,
+                selectedLabel = data.settings.priorityTile.label,
+                options = priorityOptions,
+                onSelect = { key -> onSetPriorityTile(PriorityMenuTile.fromKey(key)) },
+                enableSearchThreshold = 20,
+                modifier = Modifier.testTag("settings_choose_priority_picker")
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Displays this tile's icon as a round button in the top-right corner of Home",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
             HorizontalDivider(color = palette.glassBorder, thickness = 1.dp)
 
             GlassListRow(onClick = onOpenUnits) {

@@ -30,6 +30,9 @@ interface BasketDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPurchases(purchases: List<PurchaseEntity>)
 
+    @Query("SELECT * FROM purchases WHERE id = :id LIMIT 1")
+    suspend fun findPurchaseById(id: String): PurchaseEntity?
+
     @Query("DELETE FROM purchases WHERE id = :id")
     suspend fun deletePurchase(id: String)
 

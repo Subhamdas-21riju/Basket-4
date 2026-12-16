@@ -17,6 +17,7 @@ import com.example.data.model.NoteEntity
 import com.example.data.model.PaymentEntity
 import com.example.data.model.PriceIncreaseRange
 import com.example.data.model.PriceWatchEntity
+import com.example.data.model.PriorityMenuTile
 import com.example.data.model.ProductEntity
 import com.example.data.model.PurchaseEntity
 import com.example.data.model.ReminderEntity
@@ -217,7 +218,8 @@ class BasketViewModel(application: Application) : AndroidViewModel(application) 
         storeId: String,
         categoryId: String,
         netWeightValue: Double? = null,
-        netWeightUnit: String = ""
+        netWeightUnit: String = "",
+        isPaid: Boolean = false
     ) {
         val cleanName = productName.trim()
         if (cleanName.isBlank() || amount <= 0.0 || quantity <= 0.0) return
@@ -235,7 +237,9 @@ class BasketViewModel(application: Application) : AndroidViewModel(application) 
             categoryId = categoryId,
             createdAt = existing?.createdAt ?: System.currentTimeMillis(),
             netWeightValue = cleanNetVal,
-            netWeightUnit = cleanNetUnit
+            netWeightUnit = cleanNetUnit,
+            isPaid = if (storeId.isBlank()) true else isPaid,
+            linkedPaymentId = existing?.linkedPaymentId.orEmpty()
         )
         viewModelScope.launch {
             repository.savePurchase(entity)
@@ -759,6 +763,12 @@ class BasketViewModel(application: Application) : AndroidViewModel(application) 
     fun setDefaultDateMode(mode: DefaultDateMode) {
         viewModelScope.launch {
             repository.setDefaultDateMode(mode)
+        }
+    }
+
+    fun setPriorityTile(tile: PriorityMenuTile) {
+        viewModelScope.launch {
+            repository.setPriorityTile(tile)
         }
     }
 

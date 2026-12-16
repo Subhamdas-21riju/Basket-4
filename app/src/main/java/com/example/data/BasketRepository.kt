@@ -12,6 +12,7 @@ import com.example.data.model.NoteEntity
 import com.example.data.model.PaymentEntity
 import com.example.data.model.PriceIncreaseRange
 import com.example.data.model.PriceWatchEntity
+import com.example.data.model.PriorityMenuTile
 import com.example.data.model.ProductEntity
 import com.example.data.model.PurchaseEntity
 import com.example.data.model.ReminderEntity
@@ -108,16 +109,48 @@ class BasketRepository(
     // Purchases
     suspend fun savePurchase(purchase: PurchaseEntity) {
         ensureProductRegistered(purchase.productName, purchase.unit, purchase.categoryId)
-        dao.upsertPurchase(purchase)
-        if (purchase.storeId.isNotBlank()) {
-            settingsStore.setLastStoreId(purchase.storeId)
+        val previous = dao.findPurchaseById(purchase.id)
+        val previousLinkedPayId = purchase.linkedPaymentId.ifBlank { previous?.linkedPaymentId.orEmpty() }
+
+        val finalPurchase = if (purchase.storeId.isBlank()) {
+            if (previousLinkedPayId.isNotBlank()) {
+                dao.deletePayment(previousLinkedPayId)
+            }
+            purchase.copy(isPaid = true, linkedPaymentId = "")
+        } else if (purchase.isPaid) {
+            val payId = previousLinkedPayId.ifBlank { LedgerMath.uid("pay") }
+            dao.upsertPayment(
+                PaymentEntity(
+                    id = payId,
+                    storeId = purchase.storeId,
+                    date = purchase.date,
+                    amount = purchase.amount
+                )
+            )
+            purchase.copy(isPaid = true, linkedPaymentId = payId)
+        } else {
+            if (previousLinkedPayId.isNotBlank()) {
+                dao.deletePayment(previousLinkedPayId)
+            }
+            purchase.copy(isPaid = false, linkedPaymentId = "")
         }
-        if (purchase.date.isNotBlank()) {
-            settingsStore.setLastPurchaseDate(purchase.date)
+
+        dao.upsertPurchase(finalPurchase)
+        if (finalPurchase.storeId.isNotBlank()) {
+            settingsStore.setLastStoreId(finalPurchase.storeId)
+        }
+        if (finalPurchase.date.isNotBlank()) {
+            settingsStore.setLastPurchaseDate(finalPurchase.date)
         }
     }
 
-    suspend fun deletePurchase(id: String) = dao.deletePurchase(id)
+    suspend fun deletePurchase(id: String) {
+        val existing = dao.findPurchaseById(id)
+        if (existing != null && existing.linkedPaymentId.isNotBlank()) {
+            dao.deletePayment(existing.linkedPaymentId)
+        }
+        dao.deletePurchase(id)
+    }
 
     // Products
     suspend fun saveProduct(product: ProductEntity, previousName: String? = null) {
@@ -210,6 +243,9 @@ class BasketRepository(
     suspend fun setDefaultDateMode(mode: DefaultDateMode) =
         settingsStore.setDefaultDateMode(mode)
 
+    suspend fun setPriorityTile(tile: PriorityMenuTile) =
+        settingsStore.setPriorityTile(tile)
+
     // Clear & Import
     suspend fun clearAllData() {
         dao.clearAllAndSeedUnits(defaultUnits())
@@ -223,6 +259,7 @@ class BasketRepository(
         settingsStore.setHomeSpendingTimeframe(HomeSpendingTimeframe.CURRENT_MONTH)
         settingsStore.setDefaultDateMode(DefaultDateMode.TODAY)
         settingsStore.setLastPurchaseDate("")
+        settingsStore.setPriorityTile(PriorityMenuTile.SHOPPING_PLAN)
     }
 
     suspend fun restoreSnapshot(snapshot: BasketDataSnapshot) {
@@ -247,6 +284,7 @@ class BasketRepository(
         settingsStore.setPriceIncreaseRange(snapshot.settings.priceIncreaseRange)
         settingsStore.setHomeSpendingTimeframe(snapshot.settings.homeSpendingTimeframe)
         settingsStore.setDefaultDateMode(snapshot.settings.defaultDateMode)
+        settingsStore.setPriorityTile(snapshot.settings.priorityTile)
         if (snapshot.settings.lastPurchaseDate.isNotBlank()) {
             settingsStore.setLastPurchaseDate(snapshot.settings.lastPurchaseDate)
         }

@@ -109,19 +109,24 @@ fun AboutAppScreen(
     val features = remember {
         listOf(
             FeatureGuideItem(
+                Icons.Rounded.ShoppingBasket,
+                "Full-Screen Add Purchase & Paid/Unpaid Toggle",
+                "Opens Add and Edit Purchase in a spacious full-screen view. Includes an ON/OFF Paid/Unpaid switch right next to the 'Brought from' store selector (ON records the store payment automatically as Paid; OFF logs it as Unpaid in store dues). Leaving 'Brought from' unselected counts the purchase as Cash Paid with zero due."
+            ),
+            FeatureGuideItem(
+                Icons.Rounded.DashboardCustomize,
+                "Home Top-Right Priority Button & Customizable Overview",
+                "Shows a round, icon-only Priority shortcut button in the top-right corner of Home for instant access to any Menu tile configured under Settings → Customization → Choose Priority. Also lets you set the Home top spending panel timeframe (Current month, Previous month, This quarter, or This year) and view red positive-only Price Increase totals over 1 Month or 3 Months."
+            ),
+            FeatureGuideItem(
                 Icons.Rounded.Straighten,
                 "Scale Units & Net Weight/Volume Tracking",
                 "Create custom scale/container units (packet, carton, lot, etc.) under Settings → Customization → Scale Unit. Selecting a scale unit in Add Purchase reveals an optional net weight/volume input and unit selector (Kg, g, Lit, ml, piece, etc.) to accurately normalize unit prices across different package sizes."
             ),
             FeatureGuideItem(
                 Icons.Rounded.CurrencyRupee,
-                "Monthly Ledger, Cash Paid & Carried-Forward Balance",
-                "Tracks monthly spending, recorded payments, and carries unpaid store balances or advance credits into the next month. Purchases logged without selecting a store automatically count as Cash Paid with zero due."
-            ),
-            FeatureGuideItem(
-                Icons.Rounded.DashboardCustomize,
-                "Customizable Home Spending & Red Price Increase Tile",
-                "Choose the Home top spending panel timeframe exclusively in Settings (Current month, Previous month, This quarter, or This year). The Quick Overview Price Increase tile sums only positive price hikes in red (e.g., +₹27) with the compared count ratio (such as 2/3) over 1 Month or 3 Months."
+                "Monthly Ledger & Carried-Forward Balance",
+                "Tracks monthly spending, recorded store payments, Cash Paid entries, and carries unpaid balances or advance credits into future months automatically."
             ),
             FeatureGuideItem(
                 Icons.Rounded.AccountBalance,
@@ -175,18 +180,18 @@ fun AboutAppScreen(
         listOf(
             ManualStepItem(
                 "01",
-                "Add a Purchase, Net Weight & Cash Paid",
-                "Tap 'Add purchase +' at the bottom of Home. Enter the product name, quantity, and amount. When you select a scale unit (like packet, carton, or lot), an optional Net weight / volume box and unit selector appear so Basket can normalize prices accurately across package sizes (such as 500g vs 250g packets). The date pre-fills using your Default Date setting and can be changed via the pop-up calendar. Leave 'Brought from' unselected to automatically count the purchase as Cash Paid (zero due), or pick a store."
+                "Full-Screen Add Purchase, Paid/Unpaid Switch & Net Weight",
+                "Tap 'Add purchase +' at the bottom of Home to open the full-screen purchase entry view. Enter the product name, quantity, and amount. Selecting a scale unit (like packet, carton, or lot) reveals optional Net weight / volume fields so Basket normalizes prices across package sizes (such as 500g vs 250g packets). Choose a store under 'Brought from' and flip the side toggle ON for Paid (auto-logs payment) or OFF for Unpaid, or leave 'Brought from' as None to count it as Cash Paid."
             ),
             ManualStepItem(
                 "02",
-                "Customize Home Spending & Price Increase Tile",
-                "Open Menu → Settings → Home & Overview. Choose the Home top spending panel timeframe (Current month, Previous month, This quarter, or This year) and select whether the Quick Overview Price Increase tile calculates over 1 Month or 3 Months. The tile totals only positive product price hikes in red alongside the compared item ratio."
+                "Home Priority Button & Customizable Overview",
+                "Tap the round icon-only Priority button in the top-right corner of Home to jump straight into your chosen Menu section (configured in Settings → Customization → Choose Priority). Visit Menu → Settings → Home & Overview to pick the Home top spending timeframe (Current month, Previous month, This quarter, or This year) and the 1 Month or 3 Months window for the red Price Increase tile."
             ),
             ManualStepItem(
                 "03",
                 "Explore Stores, Custom Categories & Monthly Drill-Down",
-                "Open Menu → Stores to see each store's yearly spending on the right. Tap any store to view its monthly spending list, then tap a month to see that store's purchases for that month and tap the + icon in the top-right corner to add a purchase directly to that store and month. To add a new Store Category, tap + right next to the Store Category selector when creating or editing a store."
+                "Open Menu → Stores to add or edit stores and view each store's yearly spending on the right. Tap any store to view its monthly spending list, then tap a month to see that store's purchases for that month and tap the + icon in the top-right corner to add a purchase directly to that store and month. To add a new Store Category, tap + right next to the Store Category selector when creating or editing a store."
             ),
             ManualStepItem(
                 "04",
@@ -205,13 +210,13 @@ fun AboutAppScreen(
             ),
             ManualStepItem(
                 "07",
-                "Configure Scale Units, Default Date & Themes",
-                "Go to Menu → Settings → Customization to add custom Scale Units via +, choose 'Today as default date' or 'Last chosen date as default date', or manage Units & Categories. Switch System/Dark/Light mode and 7 accent colors (including Black & White) under Preferences."
+                "Choose Priority, Scale Units, Default Date & Themes",
+                "Go to Menu → Settings → Customization to select which Menu tile appears in Home's top-right Priority button ('Choose Priority'), add custom Scale Units via +, choose 'Today as default date' or 'Last chosen date as default date', or manage Units & Categories. Switch System/Dark/Light mode and 7 accent colors (including Black & White) under Preferences."
             ),
             ManualStepItem(
                 "08",
                 "Backup & Restore Your Ledger",
-                "Open Menu → Settings → Export Data to save a complete .json backup or a .csv spreadsheet. Tap Import File anytime to restore all purchases, stores, payments, scale units, and settings on a new device."
+                "Open Menu → Settings → Export Data to save a complete .json backup or a .csv spreadsheet. Tap Import File anytime to restore all purchases, stores, payments, scale units, Priority setting, and preferences on a new device."
             )
         )
     }

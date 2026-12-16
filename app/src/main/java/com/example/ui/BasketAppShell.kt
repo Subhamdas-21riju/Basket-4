@@ -59,9 +59,11 @@ import com.example.ui.components.OneUiIconButton
 import com.example.ui.components.OneUiStickyTopBar
 import com.example.ui.components.OneUiToastPill
 import com.example.ui.components.backdropBlurSource
+import com.example.ui.components.icon
 import com.example.ui.components.oneUiElasticOverscroll
 import com.example.ui.components.rememberBackdropBlurState
 import com.example.ui.components.rememberOneUiElasticOverscrollState
+import com.example.ui.components.toSubScreen
 import com.example.ui.screens.AboutAppScreen
 import com.example.ui.screens.AllPriceChangesScreen
 import com.example.ui.screens.AnalysisTabScreen
@@ -394,7 +396,8 @@ fun BasketAppShell(viewModel: BasketViewModel) {
                             onOpenPriceChanges = { viewModel.pushScreen(BasketSubScreen.PriceChangesAll) },
                             onOpenMonthsTab = { viewModel.selectTab(BasketTab.MONTHS) },
                             onOpenProductByName = { viewModel.openProductByName(it) },
-                            onEditPurchase = { viewModel.openSheet(BasketSheet.PurchaseForm(existing = it)) }
+                            onEditPurchase = { viewModel.openSheet(BasketSheet.PurchaseForm(existing = it)) },
+                            onOpenPriorityTile = { viewModel.pushScreen(it) }
                         )
                         BasketTab.MONTHS -> MonthsTabScreen(
                             data = state.data,
@@ -555,6 +558,7 @@ fun BasketAppShell(viewModel: BasketViewModel) {
                             onAddScaleUnit = { viewModel.addScaleUnit(it) },
                             onRemoveScaleUnit = { viewModel.removeScaleUnit(it) },
                             onSetDefaultDateMode = { viewModel.setDefaultDateMode(it) },
+                            onSetPriorityTile = { viewModel.setPriorityTile(it) },
                             onOpenExport = { viewModel.openSheet(BasketSheet.ExportOptions) },
                             onTriggerImport = triggerImport,
                             onOpenClearData = { viewModel.openSheet(BasketSheet.ClearDataConfirm) },
@@ -672,7 +676,18 @@ fun BasketAppShell(viewModel: BasketViewModel) {
                                 size = 36.dp,
                                 onClick = { viewModel.openSheet(BasketSheet.UnitForm()) }
                             )
-                            else -> Unit
+                            else -> {
+                                if (state.currentSubScreen == null && state.activeTab == BasketTab.HOME) {
+                                    val tile = state.data.settings.priorityTile
+                                    OneUiIconButton(
+                                        icon = tile.icon(),
+                                        contentDescription = tile.label,
+                                        tint = com.example.ui.theme.BasketThemeTokens.palette.accentMint,
+                                        size = 48.dp,
+                                        onClick = { viewModel.pushScreen(tile.toSubScreen()) }
+                                    )
+                                }
+                            }
                         }
                     }
                 )

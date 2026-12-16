@@ -38,6 +38,8 @@ object BasketBackupCodec {
                     put("createdAt", p.createdAt)
                     if (p.netWeightValue != null) put("netWeightValue", p.netWeightValue)
                     if (p.netWeightUnit.isNotBlank()) put("netWeightUnit", p.netWeightUnit)
+                    put("isPaid", p.isPaid)
+                    if (p.linkedPaymentId.isNotBlank()) put("linkedPaymentId", p.linkedPaymentId)
                 })
             }
         })
@@ -165,6 +167,7 @@ object BasketBackupCodec {
             put("homeSpendingTimeframe", snapshot.settings.homeSpendingTimeframe.key)
             put("defaultDateMode", snapshot.settings.defaultDateMode.key)
             put("lastPurchaseDate", snapshot.settings.lastPurchaseDate)
+            put("priorityTile", snapshot.settings.priorityTile.key)
         })
         return root.toString(2)
     }
@@ -194,7 +197,9 @@ object BasketBackupCodec {
                         categoryId = o.optString("categoryId"),
                         createdAt = o.optLong("createdAt", System.currentTimeMillis() + i),
                         netWeightValue = netWeight,
-                        netWeightUnit = o.optString("netWeightUnit")
+                        netWeightUnit = o.optString("netWeightUnit"),
+                        isPaid = o.optBoolean("isPaid", false),
+                        linkedPaymentId = o.optString("linkedPaymentId")
                     )
                 )
             }
@@ -413,7 +418,8 @@ object BasketBackupCodec {
             priceIncreaseRange = com.example.data.model.PriceIncreaseRange.fromKey(settingsObj?.optString("priceIncreaseRange")),
             homeSpendingTimeframe = com.example.data.model.HomeSpendingTimeframe.fromKey(settingsObj?.optString("homeSpendingTimeframe")),
             defaultDateMode = com.example.data.model.DefaultDateMode.fromKey(settingsObj?.optString("defaultDateMode")),
-            lastPurchaseDate = settingsObj?.optString("lastPurchaseDate").orEmpty()
+            lastPurchaseDate = settingsObj?.optString("lastPurchaseDate").orEmpty(),
+            priorityTile = com.example.data.model.PriorityMenuTile.fromKey(settingsObj?.optString("priorityTile"))
         )
 
         return BasketDataSnapshot(

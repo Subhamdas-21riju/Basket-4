@@ -36,9 +36,13 @@ import com.example.ui.components.GlassListRow
 import com.example.ui.components.OneUiBadge
 import com.example.ui.components.OneUiEmptyState
 import com.example.ui.components.OneUiHeader
+import com.example.ui.components.OneUiIconButton
 import com.example.ui.components.OneUiRollingText
 import com.example.ui.components.OneUiSectionHeader
+import com.example.ui.components.icon
+import com.example.ui.components.toSubScreen
 import com.example.ui.theme.BasketThemeTokens
+import com.example.viewmodel.BasketSubScreen
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -49,7 +53,8 @@ fun HomeTabScreen(
     onOpenPriceChanges: () -> Unit,
     onOpenMonthsTab: () -> Unit,
     onOpenProductByName: (String) -> Unit,
-    onEditPurchase: (PurchaseEntity) -> Unit
+    onEditPurchase: (PurchaseEntity) -> Unit,
+    onOpenPriorityTile: (BasketSubScreen) -> Unit
 ) {
     val palette = BasketThemeTokens.palette
     val sym = data.settings.currencySymbol
@@ -87,10 +92,23 @@ fun HomeTabScreen(
     }
     val storeMap = remember(data.stores) { data.stores.associateBy { it.id } }
 
+    val priorityTile = data.settings.priorityTile
+
     Column(modifier = Modifier.fillMaxWidth()) {
         OneUiHeader(
             title = "Basket",
-            subtitle = LedgerMath.formatLongDate(LedgerMath.todayIso())
+            subtitle = LedgerMath.formatLongDate(LedgerMath.todayIso()),
+            trailing = {
+                OneUiIconButton(
+                    icon = priorityTile.icon(),
+                    contentDescription = priorityTile.label,
+                    tint = palette.accentMint,
+                    containerColor = palette.glassCard,
+                    size = 48.dp,
+                    onClick = { onOpenPriorityTile(priorityTile.toSubScreen()) },
+                    modifier = Modifier.testTag("home_priority_button")
+                )
+            }
         )
 
         // Top Spending Card (timeframe controlled exclusively from Settings)
